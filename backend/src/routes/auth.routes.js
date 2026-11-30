@@ -6,7 +6,7 @@ const { z } = require('zod');
 const { validateBody } = require('../middlewares/validator');
 const { authLimiter } = require('../middlewares/rateLimiter');
 const { JWT_SECRET } = require('../middlewares/authJwt');
-const { pool } = require('../config/db');
+const { User, Role, UserConsent, AuditLog } = require('../models');
 
 // Validación de esquemas con Zod
 const registerSchema = z.object({
@@ -21,91 +21,77 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Contraseña requerida')
 });
 
-// POST /api/auth/register
+// POST /api/auth/register (ORM Sequelize)
 router.post('/register', authLimiter, validateBody(registerSchema), async (req, res) => {
   try {
     const { fullName, email, password, phoneNumber } = req.body;
-    const passwordHash = await bcrypt.hash(password, 12);
 
-    let userId = Date.now();
-    let role = 'ROLE_USER';
-
-    if (pool) {
-      // Verificar si el correo ya existe
-      const [existing] = await pool.query('SELECT id FROM users WHERE email = ?', [email]);
-      if (existing.length > 0) {
-        return res.status(409).json({
-          success: false,
-          message: 'El correo electrónico ya se encuentra registrado.'
-        });
-      }
-
-      // Insertar en la tabla users
-      const [result] = await pool.query(
-        'INSERT INTO users (role_id, full_name, email, password_hash, phone_number, is_active) VALUES (3, ?, ?, ?, ?, 1)',
-        [fullName, email, passwordHash, phoneNumber || null]
-      );
-      userId = result.insertId;
-
-      // Registrar consentimiento de privacidad según Ley 8968
-      await pool.query(
-        'INSERT INTO user_consents (user_id, policy_version, consent_type, granted, ip_address) VALUES (?, ?, ?, 1, ?)',
-        [userId, 'v1.0', 'data_processing', req.ip || '127.0.0.1']
-      );
+    // Verificar si ya existe con Sequelize
+    const existing = await User.findOne({ where: { email } });
+    if (existing) {
+      return res.status(409).json({
+        success: false,
+        message: 'El correo electrónico ya se encuentra registrado.'
+      });
     }
 
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    // Crear usuario con Sequelize
+    const newUser = await User.create({
+      roleId: 3, // ROLE_USER por defecto
+      fullName,
+      email,
+      passwordHash,
+      phoneNumber: phoneNumber || null,
+      isActive: true
+    });
+
+    // Registrar consentimiento de privacidad bajo Ley 8968
+    await UserConsent.create({
+      userId: newUser.id,
+      policyVersion: 'v1.0',
+      consentType: 'data_processing',
+      granted: true,
+      ipAddress: req.ip || '127.0.0.1'
+    });
+
     const token = jwt.sign(
-      { id: userId, email, role, fullName },
+      { id: newUser.id, email: newUser.email, role: 'ROLE_USER', fullName: newUser.fullName },
       JWT_SECRET,
       { expiresIn: '30m' }
     );
 
     res.status(201).json({
       success: true,
-      message: 'Usuario registrado exitosamente. Sesión preventiva activa.',
+      message: 'Usuario registrado exitosamente con Sequelize ORM. Sesión activa.',
       token,
       user: {
-        id: userId,
-        fullName,
-        email,
-        role
+        id: newUser.id,
+        fullName: newUser.fullName,
+        email: newUser.email,
+        role: 'ROLE_USER'
       }
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error al registrar el usuario en la base de datos.',
+      message: 'Error al registrar el usuario mediante Sequelize.',
       error: error.message
     });
   }
 });
 
-// POST /api/auth/login
+// POST /api/auth/login (ORM Sequelize)
 router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) => {
   try {
     const { email, password } = req.body;
-    let user = null;
 
-    if (pool) {
-      const [rows] = await pool.query(
-        `SELECT u.id, u.full_name, u.email, u.password_hash, u.is_active, r.name as role_name 
-         FROM users u 
-         INNER JOIN roles r ON u.role_id = r.id 
-         WHERE u.email = ?`,
-        [email]
-      );
-
-      if (rows.length > 0) {
-        user = {
-          id: rows[0].id,
-          role: rows[0].role_name,
-          fullName: rows[0].full_name,
-          email: rows[0].email,
-          passwordHash: rows[0].password_hash,
-          isActive: Boolean(rows[0].is_active)
-        };
-      }
-    }
+    // Consulta con asociación eager loading del Rol
+    const user = await User.findOne({
+      where: { email },
+      include: [{ model: Role, as: 'role', attributes: ['name'] }]
+    });
 
     if (!user) {
       return res.status(401).json({
@@ -130,19 +116,21 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
       });
     }
 
+    const roleName = user.role?.name || 'ROLE_USER';
+
     const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role, fullName: user.fullName },
+      { id: user.id, email: user.email, role: roleName, fullName: user.fullName },
       JWT_SECRET,
       { expiresIn: '30m' }
     );
 
-    // Registro de auditoría
-    if (pool) {
-      await pool.query(
-        'INSERT INTO audit_logs (user_id, action, resource_type, ip_address) VALUES (?, ?, ?, ?)',
-        [user.id, 'LOGIN_SUCCESS', 'AUTH_SESSION', req.ip || '127.0.0.1']
-      );
-    }
+    // Auditoría Sequelize
+    await AuditLog.create({
+      userId: user.id,
+      action: 'LOGIN_SUCCESS',
+      resourceType: 'AUTH_SESSION',
+      ipAddress: req.ip || '127.0.0.1'
+    });
 
     res.json({
       success: true,
@@ -152,7 +140,7 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
         id: user.id,
         fullName: user.fullName,
         email: user.email,
-        role: user.role
+        role: roleName
       }
     });
   } catch (error) {
@@ -179,7 +167,7 @@ router.get('/me', (req, res) => {
   }
 });
 
-// PUT /api/auth/profile (RF-19: Editar perfil y actualizar datos)
+// PUT /api/auth/profile (Sequelize)
 router.put('/profile', async (req, res) => {
   try {
     const authHeader = req.headers['authorization'];
@@ -188,17 +176,21 @@ router.put('/profile', async (req, res) => {
     const decoded = jwt.verify(token, JWT_SECRET);
 
     const { fullName, phoneNumber } = req.body;
-    if (pool) {
-      await pool.query('UPDATE users SET full_name = ?, phone_number = ? WHERE id = ?', [fullName, phoneNumber || null, decoded.id]);
-      await pool.query(
-        'INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, ?, ?)',
-        [decoded.id, 'PROFILE_UPDATED', 'USER_RECORD', JSON.stringify({ fullName, phoneNumber })]
-      );
-    }
+    await User.update(
+      { fullName, phoneNumber: phoneNumber || null },
+      { where: { id: decoded.id } }
+    );
+
+    await AuditLog.create({
+      userId: decoded.id,
+      action: 'PROFILE_UPDATED',
+      resourceType: 'USER_RECORD',
+      details: { fullName, phoneNumber }
+    });
 
     res.json({
       success: true,
-      message: 'Perfil actualizado exitosamente.',
+      message: 'Perfil actualizado exitosamente con Sequelize.',
       user: { ...decoded, fullName }
     });
   } catch (err) {
@@ -206,32 +198,7 @@ router.put('/profile', async (req, res) => {
   }
 });
 
-// POST /api/auth/request-data-deletion (RF-19 / RF-20: Solicitud de baja y eliminación de datos bajo Ley 8968)
-router.post('/request-data-deletion', async (req, res) => {
-  try {
-    const authHeader = req.headers['authorization'];
-    if (!authHeader) return res.status(401).json({ success: false, message: 'No autenticado' });
-    const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, JWT_SECRET);
-
-    if (pool) {
-      await pool.query('UPDATE users SET is_active = 0 WHERE id = ?', [decoded.id]);
-      await pool.query(
-        'INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, ?, ?)',
-        [decoded.id, 'DATA_DELETION_REQUESTED', 'LEGAL_COMPLIANCE_LEY8968', JSON.stringify({ email: decoded.email })]
-      );
-    }
-
-    res.json({
-      success: true,
-      message: 'Su solicitud de baja y supresión de datos ha sido procesada con éxito según la Ley 8968.'
-    });
-  } catch (err) {
-    res.status(500).json({ success: false, message: 'Error al procesar la solicitud de baja.' });
-  }
-});
-
-// POST /api/auth/recover-password (RF-03: Generación de token de un solo uso para recuperación)
+// POST /api/auth/recover-password (Sequelize)
 router.post('/recover-password', authLimiter, async (req, res) => {
   try {
     const { email } = req.body;
@@ -239,42 +206,33 @@ router.post('/recover-password', authLimiter, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Debe ingresar su correo electrónico.' });
     }
 
-    let userExists = false;
-    if (pool) {
-      const [rows] = await pool.query('SELECT id, full_name, email FROM users WHERE email = ?', [email]);
-      if (rows.length > 0) userExists = true;
-    } else {
-      userExists = true;
-    }
-
-    if (!userExists) {
+    const user = await User.findOne({ where: { email } });
+    if (!user) {
       return res.status(404).json({
         success: false,
         message: 'No se encontró ninguna cuenta asociada a este correo electrónico.'
       });
     }
 
-    // Token temporal de restablecimiento (15 minutos)
     const resetToken = jwt.sign({ email, purpose: 'PASSWORD_RESET' }, JWT_SECRET, { expiresIn: '15m' });
 
-    if (pool) {
-      await pool.query(
-        'INSERT INTO audit_logs (action, resource_type, details) VALUES (?, ?, ?)',
-        ['PASSWORD_RESET_REQUESTED', 'USER_SECURITY', JSON.stringify({ email })]
-      );
-    }
+    await AuditLog.create({
+      action: 'PASSWORD_RESET_REQUESTED',
+      resourceType: 'USER_SECURITY',
+      details: { email }
+    });
 
     res.json({
       success: true,
       message: 'Se ha enviado un enlace seguro y token de recuperación temporal a su correo.',
-      resetToken // Para visualización/pruebas en el prototipo
+      resetToken
     });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Error al procesar la solicitud de recuperación.' });
   }
 });
 
-// POST /api/auth/reset-password (RF-03: Restablecer contraseña con token de recuperación)
+// POST /api/auth/reset-password (Sequelize)
 router.post('/reset-password', authLimiter, async (req, res) => {
   try {
     const { resetToken, newPassword } = req.body;
@@ -288,13 +246,13 @@ router.post('/reset-password', authLimiter, async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(newPassword, 12);
-    if (pool) {
-      await pool.query('UPDATE users SET password_hash = ? WHERE email = ?', [passwordHash, decoded.email]);
-      await pool.query(
-        'INSERT INTO audit_logs (action, resource_type, details) VALUES (?, ?, ?)',
-        ['PASSWORD_RESET_COMPLETED', 'USER_SECURITY', JSON.stringify({ email: decoded.email })]
-      );
-    }
+    await User.update({ passwordHash }, { where: { email: decoded.email } });
+
+    await AuditLog.create({
+      action: 'PASSWORD_RESET_COMPLETED',
+      resourceType: 'USER_SECURITY',
+      details: { email: decoded.email }
+    });
 
     res.json({
       success: true,
@@ -302,6 +260,32 @@ router.post('/reset-password', authLimiter, async (req, res) => {
     });
   } catch (error) {
     res.status(400).json({ success: false, message: 'El token de recuperación es inválido o ha expirado.' });
+  }
+});
+
+// POST /api/auth/request-data-deletion (Sequelize: Ley 8968)
+router.post('/request-data-deletion', async (req, res) => {
+  try {
+    const authHeader = req.headers['authorization'];
+    if (!authHeader) return res.status(401).json({ success: false, message: 'No autenticado' });
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, JWT_SECRET);
+
+    await User.update({ isActive: false }, { where: { id: decoded.id } });
+
+    await AuditLog.create({
+      userId: decoded.id,
+      action: 'DATA_DELETION_REQUESTED',
+      resourceType: 'LEGAL_COMPLIANCE_LEY8968',
+      details: { email: decoded.email }
+    });
+
+    res.json({
+      success: true,
+      message: 'Su solicitud de baja y supresión de datos ha sido procesada con éxito según la Ley 8968.'
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Error al procesar la solicitud de baja.' });
   }
 });
 

@@ -7,6 +7,7 @@ const { generalLimiter } = require('./middlewares/rateLimiter');
 const errorHandler = require('./middlewares/errorHandler');
 const logger = require('./utils/logger');
 const { checkDbConnection } = require('./config/db');
+const { testSequelizeConnection } = require('./config/sequelize');
 
 // Rutas
 const authRoutes = require('./routes/auth.routes');
@@ -34,13 +35,15 @@ app.use(generalLimiter);
 // Endpoint de verificación de salud
 app.get('/health', async (req, res) => {
   const dbConnected = await checkDbConnection();
+  const ormConnected = await testSequelizeConnection();
   res.json({
     status: 'ONLINE',
     app: 'SafeLink AI Backend',
     motto: 'Antes de confiar, verifica',
     country: 'Costa Rica',
     timestamp: new Date().toISOString(),
-    databaseStatus: dbConnected ? 'CONECTADO_MYSQL' : 'MODO_DEMO_EN_MEMORIA'
+    databaseStatus: dbConnected ? 'CONECTADO_MYSQL' : 'MODO_DEMO_EN_MEMORIA',
+    ormStatus: ormConnected ? 'SEQUELIZE_ACTIVO' : 'SEQUELIZE_OFFLINE'
   });
 });
 
