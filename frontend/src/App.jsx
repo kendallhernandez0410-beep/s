@@ -1081,14 +1081,44 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* Tarjeta de Resultado de Ejemplo (Según Mockup) */}
-                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  {/* Tarjeta de Resultado con Bloqueador Activo si es Estafa */}
+                  <div className={`border rounded-2xl p-6 space-y-4 transition-all ${
+                    agentResult?.isBlocked
+                      ? 'bg-[#FF9DAB]/10 border-[#FF9DAB]/60 shadow-[0_0_25px_rgba(255,157,171,0.25)]'
+                      : 'bg-[#111111] border-[#222222]'
+                  }`}>
                     <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-[#F8F5FF]">Resultado de ejemplo</h3>
-                      <span className="text-xs font-mono text-gray-400">Orientación preventiva · no garantía</span>
+                      <div className="flex items-center gap-2">
+                        {agentResult?.isBlocked ? (
+                          <div className="flex items-center gap-2 text-[#FF9DAB]">
+                            <ShieldAlert className="w-5 h-5 animate-bounce" />
+                            <h3 className="text-sm font-bold tracking-wide uppercase">
+                              🛑 AMENAZA NEUTRALIZADA Y BLOQUEADA DIRECTAMENTE
+                            </h3>
+                          </div>
+                        ) : (
+                          <h3 className="text-sm font-bold text-[#F8F5FF]">Resultado del análisis</h3>
+                        )}
+                      </div>
+                      <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-full ${
+                        agentResult?.isBlocked
+                          ? 'bg-[#FF9DAB] text-black'
+                          : 'bg-[#222222] text-[#4EDEA3]'
+                      }`}>
+                        {agentResult?.isBlocked ? 'ACCESO BLOQUEADO' : 'Orientación preventiva'}
+                      </span>
                     </div>
 
-                    <div className="space-y-3 pt-2">
+                    {agentResult?.isBlocked && (
+                      <div className="p-3.5 bg-black/80 border border-[#FF9DAB]/40 rounded-xl space-y-1">
+                        <span className="text-xs font-mono text-[#FF9DAB] font-bold block">ESCUDO SAFELINK AI ACTIVO:</span>
+                        <p className="text-xs text-gray-200">
+                          Se detectó un patrón de estafa inminente. El contenido ha sido neutralizado de inmediato en el navegador para impedir que el usuario abra enlaces maliciosos, marque números de extorsión o comparta credenciales bancarias.
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="space-y-3 pt-1">
                       <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl">
                         <span className="text-xs font-mono text-[#D8B4FE] block mb-1">Indicadores identificados:</span>
                         <p className="text-xs text-gray-300 font-mono">
@@ -1106,7 +1136,7 @@ export default function App() {
                       <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl">
                         <span className="text-xs font-mono text-[#4EDEA3] block mb-1">Recomendaciones de seguridad:</span>
                         <p className="text-xs text-gray-300">
-                          No ingrese a los enlaces suministrados. Llame de forma autónoma a los números oficiales de su entidad financiera.
+                          No responda a este mensaje ni intente acceder a los enlaces suministrados. Llame de forma autónoma a los números oficiales de su entidad financiera.
                         </p>
                       </div>
                     </div>

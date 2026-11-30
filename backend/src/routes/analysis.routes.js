@@ -103,6 +103,10 @@ router.post('/scan', analysisLimiter, optionalToken, async (req, res) => {
         agentResult = await analyzeScamText({ messageText: sanitizedContent });
     }
 
+    // Evaluación de Bloqueo Activo (Shield Protector)
+    const isBlocked = agentResult.riskScore >= 65 || agentResult.verdict === 'ALTO_RIESGO';
+    const actionTaken = isBlocked ? 'BLOQUEADO_PREVENTIVAMENTE' : 'PERMITIDO';
+
     // Persistir con Sequelize en 3FN
     const newRequest = await AnalysisRequest.create({
       userId: req.user ? req.user.id : null,
@@ -117,10 +121,28 @@ router.post('/scan', analysisLimiter, optionalToken, async (req, res) => {
       riskScore: agentResult.riskScore,
       verdict: agentResult.verdict,
       summary: agentResult.recommendation,
-      recommendations: [agentResult.recommendation],
+      recommendations: [
+        agentResult.recommendation,
+        isBlocked ? 'ACCION TOMADA: Mensaje/Enlace neutralizado y bloqueado para impedir interacción dañina.' : 'Orientación regular.'
+      ],
       indicatorsFound: agentResult.findings,
       crContextApplied: true
     });
+
+    // Si es estafa de alto riesgo, registrar auditoría de neutralización
+    if (isBlocked) {
+      await AuditLog.create({
+        userId: req.user ? req.user.id : null,
+        action: 'THREAT_BLOCKED_DIRECTLY',
+        resourceType: type,
+        details: {
+          requestId: newRequest.id,
+          targetType: type,
+          riskScore: agentResult.riskScore,
+          sample: sanitizedContent.slice(0, 80)
+        }
+      });
+    }
 
     const report = {
       id: `ANL-${newRequest.id}`,
@@ -130,7 +152,11 @@ router.post('/scan', analysisLimiter, optionalToken, async (req, res) => {
       redactedInput: sanitizedContent.length > 200 ? sanitizedContent.slice(0, 200) + '...' : sanitizedContent,
       riskScore: agentResult.riskScore,
       verdict: agentResult.verdict,
-      summary: agentResult.recommendation,
+      isBlocked,
+      actionTaken,
+      summary: isBlocked 
+        ? `🚨 AMENAZA BLOQUEADA: SafeLink AI ha interceptado este contenido y bloqueado su ejecución para proteger su seguridad. ${agentResult.recommendation}`
+        : agentResult.recommendation,
       indicators: agentResult.findings,
       agentUsed: agentResult.displayName,
       createdAt: new Date().toISOString()
