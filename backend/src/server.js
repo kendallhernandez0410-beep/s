@@ -1,0 +1,66 @@
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+require('dotenv').config();
+
+const { generalLimiter } = require('./middlewares/rateLimiter');
+const errorHandler = require('./middlewares/errorHandler');
+const logger = require('./utils/logger');
+const { checkDbConnection } = require('./config/db');
+
+// Rutas
+const authRoutes = require('./routes/auth.routes');
+const analysisRoutes = require('./routes/analysis.routes');
+const agentsRoutes = require('./routes/agents.routes');
+const reportsRoutes = require('./routes/reports.routes');
+const academyRoutes = require('./routes/academy.routes');
+const governanceRoutes = require('./routes/governance.routes');
+const webhooksRoutes = require('./routes/webhooks.routes');
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Middlewares globales de seguridad
+app.use(helmet());
+app.use(cors({
+  origin: '*', // Permitir conexión desde frontend Vite
+  methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(generalLimiter);
+
+// Endpoint de verificación de salud
+app.get('/health', async (req, res) => {
+  const dbConnected = await checkDbConnection();
+  res.json({
+    status: 'ONLINE',
+    app: 'SafeLink AI Backend',
+    motto: 'Antes de confiar, verifica',
+    country: 'Costa Rica',
+    timestamp: new Date().toISOString(),
+    databaseStatus: dbConnected ? 'CONECTADO_MYSQL' : 'MODO_DEMO_EN_MEMORIA'
+  });
+});
+
+// Registro de endpoints de API
+app.use('/api/auth', authRoutes);
+app.use('/api/analysis', analysisRoutes);
+app.use('/api/agents', agentsRoutes);
+app.use('/api/reports', reportsRoutes);
+app.use('/api/academy', academyRoutes);
+app.use('/api/governance', governanceRoutes);
+app.use('/api/webhooks', webhooksRoutes);
+
+// Manejador centralizado de errores
+app.use(errorHandler);
+
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, () => {
+    logger.info(`SafeLink AI Backend ejecutándose en el puerto ${PORT}`);
+    logger.info(`Identidad: Prevención de fraudes digitales para Costa Rica`);
+  });
+}
+
+module.exports = app;

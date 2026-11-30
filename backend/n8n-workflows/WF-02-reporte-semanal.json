@@ -1,0 +1,66 @@
+{
+  "name": "WF-02-Reporte-Semanal-Incidentes-CR",
+  "nodes": [
+    {
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "mode": "everyWeek",
+              "hour": 8,
+              "minute": 0,
+              "weekday": "1"
+            }
+          ]
+        }
+      },
+      "name": "Cron Semanal Lunes 8AM",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:5000/api/agents/threat-intel/overview",
+        "options": {}
+      },
+      "name": "Consultar ThreatIntel CR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const stats = items[0].json.data;\nconst topList = stats.topThreatsCR.map(t => `- ${t.category}: ${t.percentage}% (${t.trend})`).join('\\n');\n\nreturn [{\n  json: {\n    subject: 'Boletín Semanal SafeLink AI - Estado de Ciberdefensa Costa Rica',\n    summaryHtml: `<h2>Resumen Semanal de Amenazas Digitales</h2><p>Total de consultas analizadas: <strong>${stats.totalScansToday * 7}</strong></p><p>Alertas activas comunitarias: <strong>${stats.crCommunityAlertsActive}</strong></p><h3>Principales vectores de ataque:</h3><pre>${topList}</pre>`\n  }\n}];"
+      },
+      "name": "Compilar Boletin Semanal",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Cron Semanal Lunes 8AM": {
+      "main": [
+        [
+          {
+            "node": "Consultar ThreatIntel CR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar ThreatIntel CR": {
+      "main": [
+        [
+          {
+            "node": "Compilar Boletin Semanal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

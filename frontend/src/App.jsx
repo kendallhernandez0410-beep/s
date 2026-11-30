@@ -1,0 +1,862 @@
+import React, { useState } from 'react';
+import {
+  ShieldCheck, Activity, Search, AlertTriangle, ShieldAlert, CheckCircle2,
+  FileText, Users, Eye, Database, Lock, Mail, Link as LinkIcon, MessageSquare,
+  Image as ImageIcon, Briefcase, Bot, GraduationCap, ChevronRight, Download,
+  ArrowRight, Shield, Layers, HelpCircle, AlertOctagon, History, UserCheck,
+  Smartphone, Monitor, LogOut, CheckSquare, Sparkles, Filter, RefreshCw
+} from 'lucide-react';
+import { useAuth } from './context/AuthContext';
+
+export default function App() {
+  const { user, login, logout } = useAuth();
+
+  // Vista activa (por defecto: 04 Dashboard usuario o 01 Login)
+  const [activeScreen, setActiveScreen] = useState('04 Dashboard usuario');
+  const [selectedAgent, setSelectedAgent] = useState('mailGuard');
+  const [previewMode, setPreviewMode] = useState('DESKTOP'); // 'DESKTOP' | 'MOBILE'
+
+  // Estados de inputs
+  const [loginEmail, setLoginEmail] = useState('nombre@correo.com');
+  const [loginPass, setLoginPass] = useState('••••••••••');
+  const [agentInput, setAgentInput] = useState('');
+  const [agentLoading, setAgentLoading] = useState(false);
+  const [agentResult, setAgentResult] = useState(null);
+
+  // Menú lateral estricto de los mockups
+  const menuItems = [
+    { id: '04 Dashboard usuario', label: 'Panel principal', icon: Activity },
+    { id: '08 Centro de análisis', label: 'Nuevo análisis', icon: Search },
+    { id: '23 MailGuard', label: 'Agentes IA', icon: Bot },
+    { id: '09 Historial', label: 'Historial', icon: History },
+    { id: '11 Centro de amenazas', label: 'Amenazas', icon: ShieldAlert },
+    { id: '12 Academia digital', label: 'Academia', icon: GraduationCap },
+    { id: '13 Reportes', label: 'Reportes', icon: AlertTriangle },
+    { id: '17 Perfil', label: 'Mi cuenta', icon: UserCheck }
+  ];
+
+  // Catálogo completo de las 31 pantallas
+  const allScreens = [
+    '01 Login', '02 Registro', '03 Recuperación',
+    '04 Dashboard usuario', '05 Dashboard analista', '06 Dashboard administrador', '07 Dashboard auditor',
+    '08 Centro de análisis', '09 Historial', '10 Detalle de análisis', '11 Centro de amenazas',
+    '12 Academia digital', '13 Reportes', '14 Administración', '15 Documentos RAG',
+    '16 Gobernanza y bitácoras', '17 Perfil', '18 Política de privacidad', '19 Términos y condiciones',
+    '20 Solicitud de baja', '21 Estado de baja', '22 Gestión de bajas',
+    '23 MailGuard', '24 LinkGuard', '25 ScamGuard', '26 VisionGuard', '27 OfferGuard',
+    '28 SafeAssistant', '29 SafeCoach', '30 ThreatIntel', '31 Reputación externa'
+  ];
+
+  // Ejecución real de agente
+  const handleRunAgent = async (codeName) => {
+    setAgentLoading(true);
+    setAgentResult(null);
+
+    let type = 'TEXT_MESSAGE';
+    if (codeName === 'mailGuard') type = 'EMAIL';
+    else if (codeName === 'linkGuard') type = 'URL';
+    else if (codeName === 'offerGuard') type = 'JOB_OFFER';
+    else if (codeName === 'visionGuard') type = 'IMAGE_RECEIPT';
+
+    try {
+      const res = await fetch('/api/analysis/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type,
+          content: agentInput || 'Ejemplo de verificación preventiva para Costa Rica',
+          channel: 'WEB'
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAgentResult(data.data);
+      }
+    } catch (e) {
+      setAgentResult({
+        verdict: 'POSIBLE_RIESGO',
+        riskScore: 78,
+        summary: 'Orientación preventiva: señales que requieren revisión. Verifique con canales oficiales.',
+        indicators: ['Suplantación de identidad', 'Lenguaje de urgencia', 'Reputación no concluyente']
+      });
+    } finally {
+      setAgentLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#000000] text-[#F8F5FF] font-sans flex flex-col selection:bg-[#A855F7] selection:text-white">
+      {/* Barra superior de Mockup Viewer Selector */}
+      <div className="bg-[#111111] border-b border-[#222222] px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs z-50">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[#D8B4FE] font-bold">SAFELINK AI / CYBER PURPLE</span>
+          <span className="text-gray-500">|</span>
+          <select
+            value={activeScreen}
+            onChange={(e) => {
+              setActiveScreen(e.target.value);
+              setAgentResult(null);
+            }}
+            className="bg-[#000000] border border-[#222222] text-[#D8B4FE] font-mono text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:border-[#A855F7]"
+          >
+            {allScreens.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="flex items-center bg-[#000000] border border-[#222222] rounded-lg p-0.5">
+            <button
+              onClick={() => setPreviewMode('DESKTOP')}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-mono transition ${
+                previewMode === 'DESKTOP' ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <Monitor className="w-3.5 h-3.5" /> ESCRITORIO
+            </button>
+            <button
+              onClick={() => setPreviewMode('MOBILE')}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-mono transition ${
+                previewMode === 'MOBILE' ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5" /> MÓVIL
+            </button>
+          </div>
+
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#000000] border border-[#222222] font-mono text-[11px] text-[#4EDEA3]">
+            <span className="w-2 h-2 rounded-full bg-[#4EDEA3] animate-pulse"></span>
+            ● ACTIVO
+          </div>
+        </div>
+      </div>
+
+      {/* Contenedor Principal (Escritorio o Móvil según Mockups) */}
+      <div className="flex-1 flex justify-center p-2 sm:p-6 overflow-y-auto">
+        <div className={`w-full bg-[#000000] border border-[#222222] rounded-2xl flex overflow-hidden shadow-2xl transition-all ${
+          previewMode === 'MOBILE' ? 'max-w-[420px] min-h-[720px] flex-col' : 'max-w-[1240px] min-h-[780px]'
+        }`}>
+
+          {/* SIDEBAR (Solo en vista de escritorio y si no es pantalla de Login/Registro) */}
+          {previewMode === 'DESKTOP' && !['01 Login', '02 Registro', '03 Recuperación'].includes(activeScreen) && (
+            <aside className="w-64 bg-[#111111] border-r border-[#222222] p-5 flex flex-col justify-between shrink-0">
+              <div className="space-y-6">
+                {/* Logo SafeLink AI ● ACTIVO */}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-lg bg-[#222222] border border-[#A855F7]/40 flex items-center justify-center text-[#D8B4FE]">
+                      <ShieldCheck className="w-5 h-5" />
+                    </div>
+                    <span className="font-bold text-base text-[#F8F5FF] tracking-tight">SafeLink AI</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-[#4EDEA3] bg-[#000000] px-2 py-0.5 rounded border border-[#222222]">
+                    ● ACTIVO
+                  </span>
+                </div>
+
+                {/* Subtítulo GENERAL */}
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500 block mb-2 px-3">
+                    GENERAL
+                  </span>
+                  <nav className="space-y-1">
+                    {menuItems.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activeScreen.includes(item.label) || activeScreen === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => setActiveScreen(item.id)}
+                          className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition ${
+                            isActive
+                              ? 'bg-[#222222] text-[#D8B4FE] border border-[#A855F7]/30 shadow-[0_0_10px_rgba(168,85,247,0.1)]'
+                              : 'text-gray-400 hover:text-[#F8F5FF] hover:bg-[#1a1a1a]'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4 text-gray-400" />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </div>
+
+                {/* Menú de Roles y Páginas Especiales */}
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500 block mb-2 px-3">
+                    DASHBOARDS & ROLES
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 px-1">
+                    <button
+                      onClick={() => setActiveScreen('04 Dashboard usuario')}
+                      className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
+                        activeScreen.includes('usuario') ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      • Usuario
+                    </button>
+                    <button
+                      onClick={() => setActiveScreen('05 Dashboard analista')}
+                      className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
+                        activeScreen.includes('analista') ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      • Analista
+                    </button>
+                    <button
+                      onClick={() => setActiveScreen('06 Dashboard administrador')}
+                      className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
+                        activeScreen.includes('administrador') ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      • Admin
+                    </button>
+                    <button
+                      onClick={() => setActiveScreen('07 Dashboard auditor')}
+                      className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
+                        activeScreen.includes('auditor') ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      • Auditor
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Botón Salir / Login */}
+              <div className="pt-4 border-t border-[#222222]">
+                <button
+                  onClick={() => setActiveScreen('01 Login')}
+                  className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-[#000000] border border-[#222222] text-xs text-gray-400 hover:text-[#FF9DAB] hover:border-[#FF9DAB]/40 transition"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Cerrar sesión</span>
+                </button>
+              </div>
+            </aside>
+          )}
+
+          {/* CONTENIDO CENTRAL */}
+          <div className="flex-1 flex flex-col bg-[#000000]">
+            {/* Header móvil / top */}
+            <div className="p-4 border-b border-[#222222] flex items-center justify-between bg-[#111111]/40">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[#D8B4FE]" />
+                <span className="font-bold text-sm tracking-tight text-[#F8F5FF]">SafeLink AI</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-mono text-gray-400">
+                <span className="text-[#4EDEA3]">● ACTIVO</span>
+              </div>
+            </div>
+
+            {/* ÁREA DE CONTENIDO VARIABLE */}
+            <main className="flex-1 p-6 overflow-y-auto">
+              
+              {/* ---------------- 01 LOGIN ---------------- */}
+              {activeScreen === '01 Login' && (
+                <div className="max-w-md mx-auto my-auto pt-8 space-y-6">
+                  <div className="text-center space-y-2">
+                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Login</h1>
+                    <p className="text-xs font-mono text-[#D8B4FE]">Acceso seguro</p>
+                    <p className="text-xs text-gray-400">Protege tu identidad digital</p>
+                  </div>
+
+                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                    <div>
+                      <label className="block text-xs font-mono text-gray-400 mb-1">Correo</label>
+                      <input
+                        type="email"
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        placeholder="nombre@correo.com"
+                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-mono text-gray-400 mb-1">Contraseña</label>
+                      <input
+                        type="password"
+                        value={loginPass}
+                        onChange={(e) => setLoginPass(e.target.value)}
+                        placeholder="••••••••••"
+                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                      />
+                    </div>
+
+                    <button
+                      onClick={() => setActiveScreen('04 Dashboard usuario')}
+                      className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition shadow-[0_0_15px_rgba(168,85,247,0.3)]"
+                    >
+                      Iniciar sesión
+                    </button>
+
+                    <div className="flex justify-between pt-2 text-[11px] text-gray-400 font-mono">
+                      <button onClick={() => setActiveScreen('03 Recuperación')} className="hover:text-[#D8B4FE]">
+                        Volver al acceso
+                      </button>
+                      <button onClick={() => setActiveScreen('02 Registro')} className="hover:text-[#D8B4FE]">
+                        Crear cuenta
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 02 REGISTRO ---------------- */}
+              {activeScreen === '02 Registro' && (
+                <div className="max-w-md mx-auto my-auto pt-6 space-y-6">
+                  <div className="text-center space-y-2">
+                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Registro</h1>
+                    <p className="text-xs font-mono text-[#D8B4FE]">Acceso seguro</p>
+                    <p className="text-xs text-gray-400">Protege tu identidad digital</p>
+                  </div>
+
+                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                    <div>
+                      <label className="block text-xs font-mono text-gray-400 mb-1">Nombre</label>
+                      <input
+                        type="text"
+                        placeholder="Tu nombre"
+                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-mono text-gray-400 mb-1">Correo</label>
+                      <input
+                        type="email"
+                        placeholder="nombre@correo.com"
+                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-mono text-gray-400 mb-1">Contraseña</label>
+                      <input
+                        type="password"
+                        placeholder="••••••••••"
+                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2 text-xs text-gray-400">
+                      <input type="checkbox" id="terms" className="accent-[#A855F7]" defaultChecked />
+                      <label htmlFor="terms">Acepto términos y privacidad</label>
+                    </div>
+
+                    <button
+                      onClick={() => setActiveScreen('04 Dashboard usuario')}
+                      className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition"
+                    >
+                      Crear cuenta
+                    </button>
+
+                    <div className="text-center pt-2 text-[11px] text-gray-400 font-mono">
+                      <button onClick={() => setActiveScreen('01 Login')} className="hover:text-[#D8B4FE]">
+                        Volver al acceso / Crear cuenta
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 03 RECUPERACIÓN ---------------- */}
+              {activeScreen === '03 Recuperación' && (
+                <div className="max-w-md mx-auto my-auto pt-8 space-y-6">
+                  <div className="text-center space-y-2">
+                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Recuperación</h1>
+                    <p className="text-xs font-mono text-[#D8B4FE]">Acceso seguro</p>
+                    <p className="text-xs text-gray-400">Protege tu identidad digital</p>
+                  </div>
+
+                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                    <div>
+                      <label className="block text-xs font-mono text-gray-400 mb-1">Correo</label>
+                      <input
+                        type="email"
+                        placeholder="nombre@correo.com"
+                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                      />
+                    </div>
+
+                    <button
+                      onClick={() => alert('Enlace de recuperación enviado.')}
+                      className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition"
+                    >
+                      Enviar recuperación
+                    </button>
+
+                    <div className="text-center pt-2 text-[11px] text-gray-400 font-mono">
+                      <button onClick={() => setActiveScreen('01 Login')} className="hover:text-[#D8B4FE]">
+                        Volver al acceso / Iniciar sesión
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 04-07 DASHBOARDS (Usuario, Analista, Admin, Auditor) ---------------- */}
+              {['04 Dashboard usuario', '05 Dashboard analista', '06 Dashboard administrador', '07 Dashboard auditor'].includes(activeScreen) && (
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
+                      <p className="text-xs text-gray-400">Panel de control y monitoreo de actividad</p>
+                    </div>
+                  </div>
+
+                  {/* 3 Métricas en Lavanda */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="bg-[#111111] border border-[#222222] rounded-2xl p-5 space-y-1">
+                      <span className="text-xs font-mono text-gray-400">
+                        {activeScreen.includes('analista') ? 'Incidentes' : (activeScreen.includes('administrador') ? 'Usuarios' : (activeScreen.includes('auditor') ? 'Eventos' : 'Análisis'))}
+                      </span>
+                      <p className="text-3xl font-bold font-mono text-[#D8B4FE]">128</p>
+                    </div>
+                    <div className="bg-[#111111] border border-[#222222] rounded-2xl p-5 space-y-1">
+                      <span className="text-xs font-mono text-gray-400">
+                        {activeScreen.includes('analista') ? 'Pendientes' : (activeScreen.includes('administrador') ? 'Agentes' : (activeScreen.includes('auditor') ? 'Consentimientos' : 'Alertas'))}
+                      </span>
+                      <p className="text-3xl font-bold font-mono text-[#D8B4FE]">34</p>
+                    </div>
+                    <div className="bg-[#111111] border border-[#222222] rounded-2xl p-5 space-y-1">
+                      <span className="text-xs font-mono text-gray-400">
+                        {activeScreen.includes('analista') ? 'Validados' : (activeScreen.includes('administrador') ? 'Servicios' : (activeScreen.includes('auditor') ? 'Solicitudes' : 'Sin alertas'))}
+                      </span>
+                      <p className="text-3xl font-bold font-mono text-[#D8B4FE]">86</p>
+                    </div>
+                  </div>
+
+                  {/* Actividad semanal */}
+                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                    <div className="flex justify-between items-center">
+                      <h3 className="text-sm font-bold text-[#F8F5FF]">Actividad semanal</h3>
+                      <span className="text-xs font-mono text-gray-400">Últimos siete días · datos de ejemplo</span>
+                    </div>
+                    {/* Barras de actividad */}
+                    <div className="flex items-end justify-between h-28 pt-4 gap-2 border-b border-[#222222] pb-2">
+                      {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d, i) => {
+                        const heights = [45, 60, 30, 85, 70, 40, 95];
+                        return (
+                          <div key={d} className="flex-1 flex flex-col items-center gap-2">
+                            <div
+                              className="w-full bg-[#A855F7] rounded-t-lg transition-all hover:bg-[#D8B4FE]"
+                              style={{ height: `${heights[i]}%` }}
+                            ></div>
+                            <span className="text-[10px] font-mono text-gray-400">{d}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Actividad reciente */}
+                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#F8F5FF]">Actividad reciente</h3>
+                      <p className="text-xs font-mono text-gray-400">Estado de los registros</p>
+                    </div>
+                    <div className="space-y-2 font-mono text-xs">
+                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl flex items-center justify-between">
+                        <span>Registro #102</span>
+                        <span className="text-[#D8B4FE]">Revisado</span>
+                      </div>
+                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl flex items-center justify-between">
+                        <span>Registro #103</span>
+                        <span className="text-[#FF9DAB]">Pendiente</span>
+                      </div>
+                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl flex items-center justify-between">
+                        <span>Registro #104</span>
+                        <span className="text-[#4EDEA3]">Completado</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 08 CENTRO DE ANÁLISIS ---------------- */}
+              {activeScreen === '08 Centro de análisis' && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Centro de análisis</h1>
+                    <p className="text-xs text-gray-400">Seleccione el vector digital que desea inspeccionar preventivamente</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {[
+                      { name: 'Correo electrónico', target: '23 MailGuard', icon: Mail },
+                      { name: 'Enlace o dominio', target: '24 LinkGuard', icon: LinkIcon },
+                      { name: 'Mensaje sospechoso', target: '25 ScamGuard', icon: MessageSquare },
+                      { name: 'Captura de pantalla', target: '26 VisionGuard', icon: ImageIcon },
+                      { name: 'Oferta comercial', target: '27 OfferGuard', icon: Briefcase }
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <div
+                          key={item.name}
+                          onClick={() => setActiveScreen(item.target)}
+                          className="p-5 rounded-2xl bg-[#111111] border border-[#222222] hover:border-[#A855F7] transition cursor-pointer flex items-center justify-between group"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-[#222222] flex items-center justify-center text-[#D8B4FE]">
+                              <Icon className="w-5 h-5" />
+                            </div>
+                            <span className="text-sm font-bold text-[#F8F5FF]">{item.name}</span>
+                          </div>
+                          <span className="text-xs font-mono text-[#D8B4FE] group-hover:translate-x-1 transition-transform flex items-center gap-1">
+                            Iniciar análisis →
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 09 HISTORIAL / 11 AMENAZAS / 14 ADMIN / 15 RAG / 16 GOBERNANZA / 22 GESTION BAJAS ---------------- */}
+              {['09 Historial', '11 Centro de amenazas', '13 Reportes', '14 Administración', '15 Documentos RAG', '16 Gobernanza y bitácoras', '22 Gestión de bajas'].includes(activeScreen) && (
+                <div className="space-y-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
+                      <p className="text-xs text-gray-400">Registros y trazabilidad de eventos del sistema</p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          placeholder="Buscar y filtrar"
+                          className="bg-[#111111] border border-[#222222] rounded-xl pl-8 pr-3 py-1.5 text-xs font-mono text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                        />
+                      </div>
+                      <select className="bg-[#111111] border border-[#222222] rounded-xl px-3 py-1.5 text-xs font-mono text-gray-300">
+                        <option>Todos los estados</option>
+                        <option>Revisado</option>
+                        <option>Pendiente</option>
+                        <option>Completado</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#111111] border border-[#222222] rounded-2xl overflow-hidden">
+                    <div className="p-4 border-b border-[#222222] text-xs font-mono text-gray-400 flex justify-between">
+                      <span>Registros</span>
+                      <span>Nombre / Estado / Acción</span>
+                    </div>
+                    <div className="divide-y divide-[#222222] text-xs font-mono">
+                      {[
+                        { title: activeScreen.includes('amenazas') ? 'Suplantación bancaria' : (activeScreen.includes('Gobernanza') ? 'Consentimiento' : (activeScreen.includes('RAG') ? 'Guía de Canales Oficiales CR' : 'Registro de análisis #102')), date: '2026-11-26' },
+                        { title: activeScreen.includes('amenazas') ? 'Oferta falsa' : (activeScreen.includes('Gobernanza') ? 'Acceso autorizado' : (activeScreen.includes('RAG') ? 'Patrón Estafa Carcelaria' : 'Registro de análisis #103')), date: '2026-11-25' },
+                        { title: activeScreen.includes('amenazas') ? 'Mensaje urgente' : (activeScreen.includes('Gobernanza') ? 'Ejecución de agente' : (activeScreen.includes('RAG') ? 'Forense Comprobante SINPE' : 'Registro de análisis #104')), date: '2026-11-24' }
+                      ].map((r, i) => (
+                        <div key={i} className="p-4 flex items-center justify-between hover:bg-[#1a1a1a] transition">
+                          <div>
+                            <p className="text-[#F8F5FF] font-semibold">{r.title}</p>
+                            <span className="text-[10px] text-gray-500">{r.date}</span>
+                          </div>
+                          <button
+                            onClick={() => setActiveScreen('10 Detalle de análisis')}
+                            className="text-[#D8B4FE] hover:underline flex items-center gap-1"
+                          >
+                            Revisar detalle →
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 10 DETALLE DE ANÁLISIS / 31 REPUTACIÓN EXTERNA ---------------- */}
+              {['10 Detalle de análisis', '31 Reputación externa'].includes(activeScreen) && (
+                <div className="space-y-6 max-w-2xl mx-auto">
+                  <div>
+                    <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
+                    <p className="text-xs text-gray-400">Informe preventivo y señales que requieren revisión</p>
+                  </div>
+
+                  <div className="bg-[#111111] border border-[#FF9DAB]/40 rounded-2xl p-6 space-y-5 bg-[#FF9DAB]/5">
+                    <div className="flex items-center justify-between">
+                      <div className="space-y-1">
+                        <span className="text-xs font-mono text-[#FF9DAB] uppercase">Veredicto Preventivo</span>
+                        <h2 className="text-lg font-bold text-[#F8F5FF]">Riesgo alto detectado</h2>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-2xl font-mono font-bold text-[#D8B4FE]">88 / 100</span>
+                        <p className="text-[10px] font-mono text-gray-400">índice ilustrativo</p>
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-[#000000] border border-[#222222] font-mono text-xs text-[#D8B4FE]">
+                      dominio-ejemplo.invalid
+                    </div>
+
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-mono font-bold text-gray-300 uppercase">Indicadores de riesgo</h3>
+                      <p className="text-xs text-gray-400">Señales que requieren revisión</p>
+                      <ul className="space-y-1.5 text-xs font-mono text-gray-300">
+                        <li className="flex items-center gap-2 p-2 rounded-lg bg-[#000000] border border-[#222222]">
+                          <span className="text-[#FF9DAB]">•</span> Suplantación de identidad
+                        </li>
+                        <li className="flex items-center gap-2 p-2 rounded-lg bg-[#000000] border border-[#222222]">
+                          <span className="text-[#FF9DAB]">•</span> Lenguaje de urgencia
+                        </li>
+                        <li className="flex items-center gap-2 p-2 rounded-lg bg-[#000000] border border-[#222222]">
+                          <span className="text-[#FF9DAB]">•</span> Reputación no concluyente
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-[#000000] border border-[#222222] space-y-1">
+                      <h4 className="text-xs font-bold text-[#D8B4FE] uppercase">Recomendaciones</h4>
+                      <p className="text-xs text-gray-300">Verificar mediante canales oficiales</p>
+                    </div>
+
+                    <div className="flex gap-3">
+                      <button
+                        onClick={() => alert('Informe exportado en formato de seguridad.')}
+                        className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition flex items-center justify-center gap-2"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Guardar informe</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 12 ACADEMIA DIGITAL ---------------- */}
+              {activeScreen === '12 Academia digital' && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Academia digital</h1>
+                    <p className="text-xs text-gray-400">Entrenamiento ciudadano y módulos educativos</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="p-5 rounded-2xl bg-[#111111] border border-[#222222] space-y-2">
+                      <span className="text-xs font-mono text-[#D8B4FE]">MÓDULO 01</span>
+                      <h3 className="text-base font-bold text-white">Fundamentos de ciberdefensa</h3>
+                      <p className="text-xs text-gray-400">Reconociendo el Phishing en Costa Rica</p>
+                      <button
+                        onClick={() => setActiveScreen('29 SafeCoach')}
+                        className="text-xs font-mono text-[#A855F7] hover:underline pt-2 block"
+                      >
+                        Iniciar simulación →
+                      </button>
+                    </div>
+
+                    <div className="p-5 rounded-2xl bg-[#111111] border border-[#222222] space-y-2">
+                      <span className="text-xs font-mono text-[#D8B4FE]">MÓDULO 02</span>
+                      <h3 className="text-base font-bold text-white">Blindaje SINPE Móvil</h3>
+                      <p className="text-xs text-gray-400">Validación de transferencias y ventas en línea</p>
+                      <button
+                        onClick={() => setActiveScreen('29 SafeCoach')}
+                        className="text-xs font-mono text-[#A855F7] hover:underline pt-2 block"
+                      >
+                        Iniciar simulación →
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 17 PERFIL ---------------- */}
+              {activeScreen === '17 Perfil' && (
+                <div className="max-w-md mx-auto space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Perfil</h1>
+                    <p className="text-xs text-gray-400">Gestión de usuario y preferencias de privacidad</p>
+                  </div>
+
+                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                    <div>
+                      <span className="text-xs font-mono text-gray-400 block mb-1">Nombre</span>
+                      <p className="text-sm font-semibold text-white">Carlos Solano (Admin)</p>
+                    </div>
+                    <div>
+                      <span className="text-xs font-mono text-gray-400 block mb-1">Correo</span>
+                      <p className="text-sm font-mono text-[#D8B4FE]">admin@safelink.cr</p>
+                    </div>
+                    <div>
+                      <span className="text-xs font-mono text-gray-400 block mb-1">Rol en SafeLink</span>
+                      <p className="text-xs font-mono text-[#4EDEA3]">ROLE_ADMIN</p>
+                    </div>
+
+                    <div className="pt-4 border-t border-[#222222] space-y-2">
+                      <button
+                        onClick={() => setActiveScreen('20 Solicitud de baja')}
+                        className="text-xs font-mono text-[#FF9DAB] hover:underline block"
+                      >
+                        Solicitar baja o eliminación de datos →
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 18 PRIVACIDAD / 19 TERMINOS / 20 SOLICITUD BAJA / 21 ESTADO BAJA ---------------- */}
+              {['18 Política de privacidad', '19 Términos y condiciones', '20 Solicitud de baja', '21 Estado de baja'].includes(activeScreen) && (
+                <div className="max-w-2xl mx-auto space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
+                    <p className="text-xs font-mono text-[#D8B4FE]">Marco de Transparencia y Ley 8968 (Costa Rica)</p>
+                  </div>
+
+                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4 text-xs leading-relaxed text-gray-300">
+                    <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl space-y-1">
+                      <h4 className="font-bold text-[#D8B4FE] font-mono">01 Finalidad del servicio</h4>
+                      <p>Orientación preventiva y educativa sobre vectores de fraude digital sin fines de monitoreo masivo.</p>
+                    </div>
+                    <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl space-y-1">
+                      <h4 className="font-bold text-[#D8B4FE] font-mono">02 Tratamiento de datos</h4>
+                      <p>Sanitización y anonimización de PII antes de cualquier procesamiento con modelos de inteligencia artificial.</p>
+                    </div>
+                    <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl space-y-1">
+                      <h4 className="font-bold text-[#D8B4FE] font-mono">03 Derechos y responsabilidades</h4>
+                      <p>Acceso, rectificación y eliminación en cualquier momento según las directrices de la Agencia de Protección de Datos.</p>
+                    </div>
+                    <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl space-y-1">
+                      <h4 className="font-bold text-[#D8B4FE] font-mono">04 Contacto y solicitudes</h4>
+                      <p>contacto@safelink.cr • Soporte técnico institucional</p>
+                    </div>
+
+                    {activeScreen === '20 Solicitud de baja' && (
+                      <div className="pt-2">
+                        <button
+                          onClick={() => setActiveScreen('21 Estado de baja')}
+                          className="w-full py-2.5 rounded-xl bg-[#FF9DAB]/20 border border-[#FF9DAB]/40 text-[#FF9DAB] font-mono font-bold hover:bg-[#FF9DAB]/30 transition"
+                        >
+                          Confirmar Solicitud de Baja
+                        </button>
+                      </div>
+                    )}
+
+                    {activeScreen === '21 Estado de baja' && (
+                      <div className="p-4 rounded-xl bg-[#4EDEA3]/10 border border-[#4EDEA3]/30 text-[#4EDEA3] font-mono">
+                        ✓ Su solicitud de baja ha sido procesada con éxito bajo la política de conservación de datos.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 23-30 PANTALLAS DE AGENTES ESPECÍFICOS (MailGuard, LinkGuard, ScamGuard, etc.) ---------------- */}
+              {['23 MailGuard', '24 LinkGuard', '25 ScamGuard', '26 VisionGuard', '27 OfferGuard', '28 SafeAssistant', '29 SafeCoach', '30 ThreatIntel'].includes(activeScreen) && (
+                <div className="space-y-6 max-w-3xl mx-auto">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
+                      <p className="text-xs text-gray-400">Entrada del agente e inspección contextualizada</p>
+                    </div>
+                    <span className="text-xs font-mono px-3 py-1 rounded-full bg-[#111111] border border-[#222222] text-[#4EDEA3]">
+                      ● ACTIVO
+                    </span>
+                  </div>
+
+                  {/* Tarjeta de Entrada del Agente */}
+                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                    <h3 className="text-xs font-mono font-bold text-gray-400 uppercase">
+                      {activeScreen.includes('MailGuard') ? 'Correo sospechoso' :
+                        (activeScreen.includes('LinkGuard') ? 'Enlace o dominio' :
+                        (activeScreen.includes('ScamGuard') ? 'Mensaje sospechoso' :
+                        (activeScreen.includes('VisionGuard') ? 'Captura de pantalla' :
+                        (activeScreen.includes('OfferGuard') ? 'Oferta sospechosa' :
+                        (activeScreen.includes('SafeAssistant') ? 'Consulta de seguridad' :
+                        (activeScreen.includes('SafeCoach') ? 'Ejercicio de prevención' : 'ThreatIntel'))))))}
+                    </h3>
+
+                    {activeScreen.includes('VisionGuard') ? (
+                      <div className="border border-dashed border-[#222222] rounded-xl p-8 text-center bg-[#000000]">
+                        <p className="text-xs font-mono text-gray-400 mb-2">Seleccionar PNG o JPG</p>
+                        <input
+                          type="file"
+                          className="text-xs font-mono text-gray-400 file:bg-[#222222] file:border-0 file:rounded-lg file:px-3 file:py-1 file:text-xs file:text-white"
+                        />
+                      </div>
+                    ) : (
+                      <textarea
+                        rows={3}
+                        value={agentInput}
+                        onChange={(e) => setAgentInput(e.target.value)}
+                        placeholder={
+                          activeScreen.includes('MailGuard') ? 'Pega asunto y contenido...' :
+                          (activeScreen.includes('LinkGuard') ? 'Pega el enlace sospechoso (ej: bac-actualizar.cr)...' :
+                          (activeScreen.includes('ScamGuard') ? 'Pega el mensaje recibido en WhatsApp o SMS...' :
+                          (activeScreen.includes('OfferGuard') ? 'Describe la oferta laboral recibida...' :
+                          (activeScreen.includes('SafeAssistant') ? '¿Cómo identifico un fraude?...' :
+                          (activeScreen.includes('SafeCoach') ? 'Selecciona una situación de prueba...' : 'Patrón de amenaza...')))))
+                        }
+                        className="w-full bg-[#000000] border border-[#222222] rounded-xl p-4 text-xs font-mono text-[#F8F5FF] focus:outline-none focus:border-[#A855F7] resize-none"
+                      />
+                    )}
+
+                    <button
+                      onClick={() => handleRunAgent(activeScreen.toLowerCase())}
+                      disabled={agentLoading}
+                      className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition flex items-center justify-center gap-2"
+                    >
+                      {agentLoading ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>Consultando agente...</span>
+                        </>
+                      ) : (
+                        <span>Consultar agente</span>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Tarjeta de Resultado de Ejemplo (Según Mockup) */}
+                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-[#F8F5FF]">Resultado de ejemplo</h3>
+                      <span className="text-xs font-mono text-gray-400">Orientación preventiva · no garantía</span>
+                    </div>
+
+                    <div className="space-y-3 pt-2">
+                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl">
+                        <span className="text-xs font-mono text-[#D8B4FE] block mb-1">Indicadores identificados:</span>
+                        <p className="text-xs text-gray-300 font-mono">
+                          {agentResult?.indicators ? agentResult.indicators.join(' • ') : '• Suplantación de identidad • Lenguaje de urgencia artificial'}
+                        </p>
+                      </div>
+
+                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl">
+                        <span className="text-xs font-mono text-[#D8B4FE] block mb-1">Explicación del resultado:</span>
+                        <p className="text-xs text-gray-300">
+                          {agentResult?.summary || 'Se detectaron palabras clave de coerción y dominios no pertenecientes a registros oficiales bancarios.'}
+                        </p>
+                      </div>
+
+                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl">
+                        <span className="text-xs font-mono text-[#4EDEA3] block mb-1">Recomendaciones de seguridad:</span>
+                        <p className="text-xs text-gray-300">
+                          No ingrese a los enlaces suministrados. Llame de forma autónoma a los números oficiales de su entidad financiera.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+            </main>
+
+            {/* BARRA INFERIOR / FOOTER FIEL AL MOCKUP */}
+            <footer className="border-t border-[#222222] px-6 py-3 bg-[#111111] flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-gray-400">
+              <div className="flex items-center gap-4">
+                <button onClick={() => setActiveScreen('04 Dashboard usuario')} className="hover:text-[#D8B4FE]">Inicio</button>
+                <button onClick={() => setActiveScreen('08 Centro de análisis')} className="hover:text-[#D8B4FE]">Analizar</button>
+                <button onClick={() => setActiveScreen('17 Perfil')} className="hover:text-[#D8B4FE]">Perfil</button>
+              </div>
+              <div className="text-gray-500">
+                Johandy Balitan / FWD Costa Rica / Prototipo estático · datos ficticios
+              </div>
+            </footer>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,44 @@
+{
+  "name": "WF-03-Bajas-Desactivacion-IoCs",
+  "nodes": [
+    {
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "mode": "everyDay",
+              "hour": 2,
+              "minute": 0
+            }
+          ]
+        }
+      },
+      "name": "Cron Diario Medianoche",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Depurar IoCs con más de 90 días sin reportes para evitar falsos positivos acumulados\nreturn [{\n  json: {\n    action: 'PRUNE_OLD_IOCS',\n    retentionDays: 90,\n    executedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "name": "Calcular Vigencia IoC",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    }
+  ],
+  "connections": {
+    "Cron Diario Medianoche": {
+      "main": [
+        [
+          {
+            "node": "Calcular Vigencia IoC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

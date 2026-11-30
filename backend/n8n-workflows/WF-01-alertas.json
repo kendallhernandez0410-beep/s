@@ -1,0 +1,72 @@
+{
+  "name": "WF-01-Alertas-Comunitarias-CR",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "safelink-alerts",
+        "options": {}
+      },
+      "name": "Webhook Alerta Entrante",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Filtrar amenazas críticas en Costa Rica (SINPE, Hacienda, Bancos)\nconst body = items[0].json.body || items[0].json;\nconst isCritical = body.severity === 'CRITICA' || body.threatCategory?.includes('Hacienda') || body.threatCategory?.includes('SINPE');\n\nreturn [{\n  json: {\n    ...body,\n    notifyImmediate: isCritical,\n    channel: 'TELEGRAM_BOT_CR',\n    formattedAlert: `🚨 ALERTA PREVENTIVA SAFELINK CR 🚨\\nTipo: ${body.threatType || 'Riesgo Digital'}\\nSeveridad: ${body.severity}\\nDetalle: ${body.details || 'Se detectó intento de suplantación.'}\\nConsejo: Verifique en canales oficiales antes de compartir códigos.`\n  }\n}];"
+      },
+      "name": "Filtrar Severidad CR",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:5000/api/webhooks/n8n-alert-trigger",
+        "options": {},
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "threatType",
+              "value": "={{$json[\"threatType\"]}}"
+            },
+            {
+              "name": "severity",
+              "value": "={{$json[\"severity\"]}}"
+            }
+          ]
+        }
+      },
+      "name": "Sincronizar SafeLink Core",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Alerta Entrante": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Severidad CR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Severidad CR": {
+      "main": [
+        [
+          {
+            "node": "Sincronizar SafeLink Core",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
