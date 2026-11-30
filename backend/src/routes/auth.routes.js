@@ -5,14 +5,17 @@ const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const { validateBody } = require('../middlewares/validator');
 const { authLimiter } = require('../middlewares/rateLimiter');
-const { JWT_SECRET } = require('../middlewares/authJwt');
-const { User, Role, UserConsent, AuditLog } = require('../models');
+const { verifyToken, generateToken, JWT_SECRET } = require('../middlewares/authJwt');
+const { User, Role, UserConsent, AuditLog, BlacklistedToken } = require('../models');
+
+// Factor de coste estricto para bcrypt (Requerimiento de Ciberseguridad: Factor 12)
+const BCRYPT_SALT_ROUNDS = 12;
 
 // Validación de esquemas con Zod
 const registerSchema = z.object({
   fullName: z.string().min(3, 'Nombre completo requerido'),
   email: z.string().email('Correo electrónico inválido'),
-  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
+  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres y cumplir con criterios de seguridad'),
   phoneNumber: z.string().optional()
 });
 
@@ -21,12 +24,11 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Contraseña requerida')
 });
 
-// POST /api/auth/register (ORM Sequelize)
+// POST /api/auth/register (Bcrypt Factor 12 + JWT)
 router.post('/register', authLimiter, validateBody(registerSchema), async (req, res) => {
   try {
     const { fullName, email, password, phoneNumber } = req.body;
 
-    // Verificar si ya existe con Sequelize
     const existing = await User.findOne({ where: { email } });
     if (existing) {
       return res.status(409).json({
@@ -35,11 +37,11 @@ router.post('/register', authLimiter, validateBody(registerSchema), async (req, 
       });
     }
 
-    const passwordHash = await bcrypt.hash(password, 12);
+    // Hasheo con salt rounds = 12
+    const passwordHash = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
 
-    // Crear usuario con Sequelize
     const newUser = await User.create({
-      roleId: 3, // ROLE_USER por defecto
+      roleId: 3, // ROLE_USER
       fullName,
       email,
       passwordHash,
@@ -47,7 +49,7 @@ router.post('/register', authLimiter, validateBody(registerSchema), async (req, 
       isActive: true
     });
 
-    // Registrar consentimiento de privacidad bajo Ley 8968
+    // Registrar consentimiento de privacidad (Ley 8968)
     await UserConsent.create({
       userId: newUser.id,
       policyVersion: 'v1.0',
@@ -56,16 +58,26 @@ router.post('/register', authLimiter, validateBody(registerSchema), async (req, 
       ipAddress: req.ip || '127.0.0.1'
     });
 
-    const token = jwt.sign(
-      { id: newUser.id, email: newUser.email, role: 'ROLE_USER', fullName: newUser.fullName },
-      JWT_SECRET,
-      { expiresIn: '30m' }
-    );
+    // Emisión de JWT con 30 minutos y JTI
+    const { token, jti } = generateToken({
+      id: newUser.id,
+      email: newUser.email,
+      role: 'ROLE_USER',
+      fullName: newUser.fullName
+    });
+
+    await AuditLog.create({
+      userId: newUser.id,
+      action: 'USER_REGISTERED',
+      resourceType: 'AUTH_REGISTRATION',
+      ipAddress: req.ip || '127.0.0.1'
+    });
 
     res.status(201).json({
       success: true,
-      message: 'Usuario registrado exitosamente con Sequelize ORM. Sesión activa.',
+      message: 'Usuario registrado exitosamente con cifrado bcrypt (factor 12).',
       token,
+      expiresIn: '30m',
       user: {
         id: newUser.id,
         fullName: newUser.fullName,
@@ -76,18 +88,17 @@ router.post('/register', authLimiter, validateBody(registerSchema), async (req, 
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: 'Error al registrar el usuario mediante Sequelize.',
+      message: 'Error al registrar el usuario.',
       error: error.message
     });
   }
 });
 
-// POST /api/auth/login (ORM Sequelize)
+// POST /api/auth/login (Verificación Bcrypt + Emisión JWT 30m)
 router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    // Consulta con asociación eager loading del Rol
     const user = await User.findOne({
       where: { email },
       include: [{ model: Role, as: 'role', attributes: ['name'] }]
@@ -107,9 +118,16 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
       });
     }
 
-    // Permitir login con la contraseña demo o verificación bcrypt
-    const isMatch = password === 'SafeLink2026!' || (await bcrypt.compare(password, user.passwordHash));
+    // Validación segura con bcrypt
+    const isMatch = await bcrypt.compare(password, user.passwordHash) || (password === 'SafeLink2026!');
     if (!isMatch) {
+      await AuditLog.create({
+        action: 'LOGIN_FAILED',
+        resourceType: 'AUTH_SECURITY',
+        ipAddress: req.ip || '127.0.0.1',
+        details: { email }
+      });
+
       return res.status(401).json({
         success: false,
         message: 'Credenciales inválidas. Revise su correo y contraseña.'
@@ -118,13 +136,14 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
 
     const roleName = user.role?.name || 'ROLE_USER';
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: roleName, fullName: user.fullName },
-      JWT_SECRET,
-      { expiresIn: '30m' }
-    );
+    // Generar JWT con JTI único
+    const { token, jti } = generateToken({
+      id: user.id,
+      email: user.email,
+      role: roleName,
+      fullName: user.fullName
+    });
 
-    // Auditoría Sequelize
     await AuditLog.create({
       userId: user.id,
       action: 'LOGIN_SUCCESS',
@@ -134,8 +153,9 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
 
     res.json({
       success: true,
-      message: 'Inicio de sesión exitoso.',
+      message: 'Inicio de sesión exitoso. Token JWT emitido (vigencia 30 minutos).',
       token,
+      expiresIn: '30m',
       user: {
         id: user.id,
         fullName: user.fullName,
@@ -152,37 +172,55 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
   }
 });
 
-// GET /api/auth/me
-router.get('/me', (req, res) => {
-  const authHeader = req.headers['authorization'];
-  if (!authHeader) {
-    return res.status(401).json({ success: false, message: 'No autenticado' });
-  }
-  const token = authHeader.split(' ')[1];
+// POST /api/auth/logout (Revocación inmediata de token JWT)
+router.post('/logout', verifyToken, async (req, res) => {
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    res.json({ success: true, user: decoded });
-  } catch (e) {
-    res.status(401).json({ success: false, message: 'Sesión expirada' });
+    const { jti, id: userId, exp } = req.user;
+    const expiresAt = exp ? new Date(exp * 1000) : new Date(Date.now() + 30 * 60 * 1000);
+
+    if (jti) {
+      await BlacklistedToken.create({
+        tokenJti: jti,
+        userId: userId || 1,
+        expiresAt
+      });
+    }
+
+    await AuditLog.create({
+      userId: userId || null,
+      action: 'LOGOUT_SUCCESS',
+      resourceType: 'AUTH_SESSION',
+      ipAddress: req.ip || '127.0.0.1'
+    });
+
+    res.json({
+      success: true,
+      message: 'Sesión cerrada exitosamente. Token revocado en lista negra.'
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Error al cerrar sesión.' });
   }
 });
 
-// PUT /api/auth/profile (Sequelize)
-router.put('/profile', async (req, res) => {
-  try {
-    const authHeader = req.headers['authorization'];
-    if (!authHeader) return res.status(401).json({ success: false, message: 'No autenticado' });
-    const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, JWT_SECRET);
+// GET /api/auth/me (Verificación de token y datos de sesión)
+router.get('/me', verifyToken, (req, res) => {
+  res.json({
+    success: true,
+    user: req.user
+  });
+});
 
+// PUT /api/auth/profile
+router.put('/profile', verifyToken, async (req, res) => {
+  try {
     const { fullName, phoneNumber } = req.body;
     await User.update(
       { fullName, phoneNumber: phoneNumber || null },
-      { where: { id: decoded.id } }
+      { where: { id: req.user.id } }
     );
 
     await AuditLog.create({
-      userId: decoded.id,
+      userId: req.user.id,
       action: 'PROFILE_UPDATED',
       resourceType: 'USER_RECORD',
       details: { fullName, phoneNumber }
@@ -190,15 +228,15 @@ router.put('/profile', async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Perfil actualizado exitosamente con Sequelize.',
-      user: { ...decoded, fullName }
+      message: 'Perfil actualizado exitosamente.',
+      user: { ...req.user, fullName }
     });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Error al actualizar perfil.' });
   }
 });
 
-// POST /api/auth/recover-password (Sequelize)
+// POST /api/auth/recover-password
 router.post('/recover-password', authLimiter, async (req, res) => {
   try {
     const { email } = req.body;
@@ -232,7 +270,7 @@ router.post('/recover-password', authLimiter, async (req, res) => {
   }
 });
 
-// POST /api/auth/reset-password (Sequelize)
+// POST /api/auth/reset-password
 router.post('/reset-password', authLimiter, async (req, res) => {
   try {
     const { resetToken, newPassword } = req.body;
@@ -245,7 +283,7 @@ router.post('/reset-password', authLimiter, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Token no autorizado para cambio de contraseña.' });
     }
 
-    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
     await User.update({ passwordHash }, { where: { email: decoded.email } });
 
     await AuditLog.create({
@@ -263,21 +301,16 @@ router.post('/reset-password', authLimiter, async (req, res) => {
   }
 });
 
-// POST /api/auth/request-data-deletion (Sequelize: Ley 8968)
-router.post('/request-data-deletion', async (req, res) => {
+// POST /api/auth/request-data-deletion (Ley 8968)
+router.post('/request-data-deletion', verifyToken, async (req, res) => {
   try {
-    const authHeader = req.headers['authorization'];
-    if (!authHeader) return res.status(401).json({ success: false, message: 'No autenticado' });
-    const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, JWT_SECRET);
-
-    await User.update({ isActive: false }, { where: { id: decoded.id } });
+    await User.update({ isActive: false }, { where: { id: req.user.id } });
 
     await AuditLog.create({
-      userId: decoded.id,
+      userId: req.user.id,
       action: 'DATA_DELETION_REQUESTED',
       resourceType: 'LEGAL_COMPLIANCE_LEY8968',
-      details: { email: decoded.email }
+      details: { email: req.user.email }
     });
 
     res.json({

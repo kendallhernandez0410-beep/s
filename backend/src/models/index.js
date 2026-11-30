@@ -273,6 +273,36 @@ const CommunityAlert = sequelize.define('CommunityAlert', {
   updatedAt: false
 });
 
+// 8. Modelo Token Revocado / Blacklist (Logout & Seguridad JWT)
+const BlacklistedToken = sequelize.define('BlacklistedToken', {
+  id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true
+  },
+  tokenJti: {
+    type: DataTypes.STRING(255),
+    allowNull: false,
+    unique: true,
+    field: 'token_jti'
+  },
+  userId: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    field: 'user_id'
+  },
+  expiresAt: {
+    type: DataTypes.DATE,
+    allowNull: false,
+    field: 'expires_at'
+  }
+}, {
+  tableName: 'blacklisted_tokens',
+  timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: false
+});
+
 // Relaciones ORM (3FN)
 User.belongsTo(Role, { foreignKey: 'roleId', as: 'role' });
 Role.hasMany(User, { foreignKey: 'roleId', as: 'users' });
@@ -283,6 +313,9 @@ AnalysisResult.belongsTo(AnalysisRequest, { foreignKey: 'requestId', as: 'reques
 User.hasMany(AnalysisRequest, { foreignKey: 'userId', as: 'analyses' });
 AnalysisRequest.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
+User.hasMany(BlacklistedToken, { foreignKey: 'userId', as: 'blacklistedTokens' });
+BlacklistedToken.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+
 module.exports = {
   sequelize,
   Role,
@@ -291,5 +324,6 @@ module.exports = {
   AnalysisResult,
   UserConsent,
   AuditLog,
-  CommunityAlert
+  CommunityAlert,
+  BlacklistedToken
 };
