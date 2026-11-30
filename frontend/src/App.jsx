@@ -5,7 +5,7 @@ import {
   Image as ImageIcon, Briefcase, Bot, GraduationCap, ChevronRight, Download,
   ArrowRight, Shield, Layers, HelpCircle, AlertOctagon, History, UserCheck,
   Smartphone, Monitor, LogOut, CheckSquare, Sparkles, Filter, RefreshCw,
-  Sun, Moon, Menu, X
+  Sun, Moon, Menu, X, Building2, DollarSign
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { useTheme } from './context/ThemeContext';
@@ -56,6 +56,12 @@ export default function App() {
   const [agentLoading, setAgentLoading] = useState(false);
   const [agentResult, setAgentResult] = useState(null);
 
+  // APIs Externas Oficiales de Costa Rica (Hacienda & BCCR)
+  const [haciendaCedula, setHaciendaCedula] = useState('3101012019');
+  const [haciendaResult, setHaciendaResult] = useState(null);
+  const [haciendaLoading, setHaciendaLoading] = useState(false);
+  const [bccrData, setBccrData] = useState(null);
+
   // Menú lateral estricto de los mockups
   const menuItems = [
     { id: '04 Dashboard usuario', label: 'Panel principal', icon: Activity },
@@ -105,7 +111,31 @@ export default function App() {
         })
         .catch(() => {});
     }
+
+    // Consulta automática de API BCCR al entrar a Reputación Externa
+    if (activeScreen === '31 Reputación externa' && !bccrData) {
+      fetch('/api/external/bccr-exchange-rate')
+        .then(res => res.json())
+        .then(data => setBccrData(data))
+        .catch(() => {});
+    }
   }, [activeScreen]);
+
+  // Consulta en tiempo real de Ministerio de Hacienda
+  const handleQueryHacienda = async (e) => {
+    if (e) e.preventDefault();
+    setHaciendaLoading(true);
+    setHaciendaResult(null);
+    try {
+      const res = await fetch(`/api/external/hacienda/${haciendaCedula}`);
+      const data = await res.json();
+      setHaciendaResult(data);
+    } catch {
+      setHaciendaResult({ success: false, message: 'No se pudo conectar con el servicio del Ministerio de Hacienda.' });
+    } finally {
+      setHaciendaLoading(false);
+    }
+  };
 
   // Handler Login real con MySQL
   const handleLogin = async (e) => {
@@ -972,6 +1002,108 @@ export default function App() {
                       </button>
                     </div>
                   </div>
+
+                  {/* SECCIÓN EXCLUSIVA DE CONSUMO DE APIS EXTERNAS REALES DE COSTA RICA */}
+                  {activeScreen === '31 Reputación externa' && (
+                    <div className="space-y-4 pt-4 border-t border-border-card">
+                      <div className="flex items-center gap-2">
+                        <Building2 className="w-5 h-5 text-lavender" />
+                        <div>
+                          <h3 className="text-sm font-bold text-text-main">APIs Externas Oficiales de Costa Rica</h3>
+                          <p className="text-[11px] text-text-muted">Verificación en vivo con Ministerio de Hacienda y Banco Central (BCCR)</p>
+                        </div>
+                      </div>
+
+                      {/* Tarjeta 1: Consulta Tributaria Ministerio de Hacienda */}
+                      <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-safe animate-pulse"></span>
+                            <span className="text-xs font-bold font-mono text-lavender">MINISTERIO DE HACIENDA (ATV)</span>
+                          </div>
+                          <span className="text-[10px] font-mono text-text-muted">api.hacienda.go.cr</span>
+                        </div>
+
+                        <form onSubmit={handleQueryHacienda} className="flex gap-2">
+                          <input
+                            type="text"
+                            value={haciendaCedula}
+                            onChange={(e) => setHaciendaCedula(e.target.value)}
+                            placeholder="Cédula física o jurídica (ej: 3101012019)"
+                            className="flex-1 bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-primary"
+                          />
+                          <button
+                            type="submit"
+                            disabled={haciendaLoading}
+                            className="px-4 py-2 bg-bg-elevated hover:bg-primary/20 border border-border-card text-lavender text-xs font-bold rounded-xl transition font-mono"
+                          >
+                            {haciendaLoading ? 'Consultando...' : 'Verificar Cédula'}
+                          </button>
+                        </form>
+
+                        {haciendaResult && (
+                          <div className="p-3.5 rounded-xl bg-bg-input border border-border-card font-mono text-xs space-y-2">
+                            {haciendaResult.registered ? (
+                              <>
+                                <div className="flex items-center justify-between">
+                                  <span className="text-text-muted">Razón Social:</span>
+                                  <span className="text-safe font-bold">{haciendaResult.nombreLegal}</span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                  <span className="text-text-muted">Tipo Identificación:</span>
+                                  <span className="text-text-main">{haciendaResult.tipoIdentificacion}</span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                  <span className="text-text-muted">Estado Tributario:</span>
+                                  <span className="text-safe px-2 py-0.5 rounded bg-safe/10 border border-safe/30 font-bold">
+                                    {haciendaResult.estadoTributario} (Moroso: {haciendaResult.moroso})
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-text-muted pt-1 border-t border-border-card">
+                                  Régimen: {haciendaResult.regimen} · Admin: {haciendaResult.administracion}
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-alert">
+                                {haciendaResult.message || 'Cédula no inscrita en Ministerio de Hacienda.'}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Tarjeta 2: Tipo de Cambio Oficial BCCR */}
+                      <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <DollarSign className="w-4 h-4 text-primary" />
+                            <span className="text-xs font-bold font-mono text-lavender">TIPO DE CAMBIO BCCR (BANCO CENTRAL)</span>
+                          </div>
+                          <span className="text-[10px] font-mono text-text-muted">OFICIAL CR</span>
+                        </div>
+
+                        {bccrData ? (
+                          <div className="grid grid-cols-2 gap-3 font-mono text-center">
+                            <div className="p-3 bg-bg-input border border-border-card rounded-xl">
+                              <span className="text-[10px] text-text-muted block">COMPRA</span>
+                              <span className="text-base font-bold text-safe">₡{bccrData.compra}</span>
+                            </div>
+                            <div className="p-3 bg-bg-input border border-border-card rounded-xl">
+                              <span className="text-[10px] text-text-muted block">VENTA</span>
+                              <span className="text-base font-bold text-lavender">₡{bccrData.venta}</span>
+                            </div>
+                            <div className="col-span-2 text-[10px] text-text-muted">
+                              Referencia oficial del BCCR · Fecha: {bccrData.fecha}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-xs text-text-muted font-mono text-center py-2">
+                            Cargando tipo de cambio del Banco Central de Costa Rica...
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -17,6 +17,7 @@ const reportsRoutes = require('./routes/reports.routes');
 const academyRoutes = require('./routes/academy.routes');
 const governanceRoutes = require('./routes/governance.routes');
 const webhooksRoutes = require('./routes/webhooks.routes');
+const externalRoutes = require('./routes/external.routes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -55,6 +56,7 @@ app.use('/api/reports', reportsRoutes);
 app.use('/api/academy', academyRoutes);
 app.use('/api/governance', governanceRoutes);
 app.use('/api/webhooks', webhooksRoutes);
+app.use('/api/external', externalRoutes);
 
 // Manejador centralizado de errores
 app.use(errorHandler);
