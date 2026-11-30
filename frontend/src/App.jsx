@@ -645,38 +645,71 @@ export default function App() {
                       <h3 className="text-sm font-bold text-[#F8F5FF]">Actividad semanal</h3>
                       <span className="text-xs font-mono text-gray-400">Últimos siete días · datos de ejemplo</span>
                     </div>
-                    {/* Barras de actividad */}
-                    <div className="flex items-end justify-between h-28 pt-4 gap-2 border-b border-[#222222] pb-2">
-                      {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d, i) => {
-                        const heights = [45, 60, 30, 85, 70, 40, 95];
-                        return (
-                          <div key={d} className="flex-1 flex flex-col items-center gap-2">
-                            <div
-                              className="w-full bg-[#A855F7] rounded-t-lg transition-all hover:bg-[#D8B4FE]"
-                              style={{ height: `${heights[i]}%` }}
-                            ></div>
-                            <span className="text-[10px] font-mono text-gray-400">{d}</span>
-                          </div>
-                        );
-                      })}
+                    {/* Barras de actividad con altura explícita garantizada en px */}
+                    <div className="flex items-end justify-between h-40 pt-6 px-2 gap-3 sm:gap-6 border-b border-[#222222] pb-3 bg-[#0a0a0a] rounded-xl">
+                      {[
+                        { day: 'Lun', heightPx: 65, count: 18 },
+                        { day: 'Mar', heightPx: 95, count: 26 },
+                        { day: 'Mié', heightPx: 50, count: 14 },
+                        { day: 'Jue', heightPx: 120, count: 35 },
+                        { day: 'Vie', heightPx: 105, count: 29 },
+                        { day: 'Sáb', heightPx: 60, count: 16 },
+                        { day: 'Dom', heightPx: 135, count: 42 }
+                      ].map((item) => (
+                        <div key={item.day} className="flex-1 flex flex-col items-center justify-end h-full group">
+                          <span className="text-[10px] font-mono text-[#D8B4FE] opacity-0 group-hover:opacity-100 transition-opacity mb-1 font-bold">
+                            {item.count}
+                          </span>
+                          <div
+                            className="w-full max-w-[38px] bg-gradient-to-t from-[#A855F7] to-[#D8B4FE] rounded-t-md transition-all duration-300 hover:brightness-125 shadow-[0_0_12px_rgba(168,85,247,0.35)]"
+                            style={{ height: `${item.heightPx}px`, minHeight: '18px' }}
+                          ></div>
+                          <span className="text-[11px] font-mono text-gray-400 mt-2 font-semibold">{item.day}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
 
                   {/* Actividad reciente conectada a MySQL */}
                   <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
-                    <div>
-                      <h3 className="text-sm font-bold text-[#F8F5FF]">Actividad reciente</h3>
-                      <p className="text-xs font-mono text-gray-400">Estado de los registros en base de datos</p>
+                    <div className="flex justify-between items-center">
+                      <div>
+                        <h3 className="text-sm font-bold text-[#F8F5FF]">Actividad reciente</h3>
+                        <p className="text-xs font-mono text-gray-400">Estado de los registros en base de datos</p>
+                      </div>
+                      <button
+                        onClick={() => setActiveScreen('09 Historial')}
+                        className="text-xs font-mono text-[#D8B4FE] hover:underline"
+                      >
+                        Ver todo →
+                      </button>
                     </div>
                     <div className="space-y-2 font-mono text-xs">
-                      {historyList.slice(0, 3).map((r, i) => (
-                        <div key={i} className="p-3 bg-[#000000] border border-[#222222] rounded-xl flex items-center justify-between">
-                          <span className="text-gray-300">Registro #{r.id.replace('ANL-', '')} · {r.targetType}</span>
-                          <span className={r.verdict === 'ALTO_RIESGO' ? 'text-[#FF9DAB]' : (r.verdict === 'POSIBLE_RIESGO' ? 'text-[#D8B4FE]' : 'text-[#4EDEA3]')}>
-                            {r.verdict}
-                          </span>
+                      {historyList.length > 0 ? (
+                        historyList.slice(0, 5).map((r, i) => (
+                          <div key={i} className="p-3 bg-[#000000] border border-[#222222] rounded-xl flex items-center justify-between hover:border-[#A855F7]/30 transition">
+                            <div className="flex items-center gap-2">
+                              <span className="text-gray-400">Registro #{r.id.replace('ANL-', '')}</span>
+                              <span className="text-gray-500">·</span>
+                              <span className="text-[#F8F5FF] font-semibold">{r.targetType}</span>
+                              <span className="hidden sm:inline text-gray-500 text-[11px]">({r.redactedInput?.slice(0, 32)}...)</span>
+                            </div>
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              r.verdict === 'ALTO_RIESGO'
+                                ? 'bg-[#FF9DAB]/20 text-[#FF9DAB] border border-[#FF9DAB]/30'
+                                : (r.verdict === 'POSIBLE_RIESGO'
+                                  ? 'bg-[#D8B4FE]/20 text-[#D8B4FE] border border-[#D8B4FE]/30'
+                                  : 'bg-[#4EDEA3]/20 text-[#4EDEA3] border border-[#4EDEA3]/30')
+                            }`}>
+                              {r.verdict === 'ALTO_RIESGO' ? 'Riesgo Alto' : (r.verdict === 'POSIBLE_RIESGO' ? 'Revisado' : 'Completado')}
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="p-4 bg-[#000000] border border-[#222222] rounded-xl text-center text-gray-400">
+                          Cargando registros recientes desde MySQL...
                         </div>
-                      ))}
+                      )}
                     </div>
                   </div>
                 </div>
