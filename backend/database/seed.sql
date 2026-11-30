@@ -3,7 +3,7 @@
 -- Roles, Usuarios Demo (bcrypt factor 12), Agentes, Políticas, RAG y Academia
 -- ====================================================================
 
-USE safelink_db;
+USE safe_link;
 
 -- 1. Roles
 INSERT INTO roles (id, name, description) VALUES

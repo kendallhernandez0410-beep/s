@@ -3,8 +3,8 @@
 -- Schema SQL en Tercera Forma Normal (3FN) - 17 Tablas
 -- ====================================================================
 
-CREATE DATABASE IF NOT EXISTS safelink_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE safelink_db;
+CREATE DATABASE IF NOT EXISTS safe_link CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE safe_link;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
