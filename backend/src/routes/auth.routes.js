@@ -179,4 +179,130 @@ router.get('/me', (req, res) => {
   }
 });
 
+// PUT /api/auth/profile (RF-19: Editar perfil y actualizar datos)
+router.put('/profile', async (req, res) => {
+  try {
+    const authHeader = req.headers['authorization'];
+    if (!authHeader) return res.status(401).json({ success: false, message: 'No autenticado' });
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, JWT_SECRET);
+
+    const { fullName, phoneNumber } = req.body;
+    if (pool) {
+      await pool.query('UPDATE users SET full_name = ?, phone_number = ? WHERE id = ?', [fullName, phoneNumber || null, decoded.id]);
+      await pool.query(
+        'INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, ?, ?)',
+        [decoded.id, 'PROFILE_UPDATED', 'USER_RECORD', JSON.stringify({ fullName, phoneNumber })]
+      );
+    }
+
+    res.json({
+      success: true,
+      message: 'Perfil actualizado exitosamente.',
+      user: { ...decoded, fullName }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Error al actualizar perfil.' });
+  }
+});
+
+// POST /api/auth/request-data-deletion (RF-19 / RF-20: Solicitud de baja y eliminación de datos bajo Ley 8968)
+router.post('/request-data-deletion', async (req, res) => {
+  try {
+    const authHeader = req.headers['authorization'];
+    if (!authHeader) return res.status(401).json({ success: false, message: 'No autenticado' });
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, JWT_SECRET);
+
+    if (pool) {
+      await pool.query('UPDATE users SET is_active = 0 WHERE id = ?', [decoded.id]);
+      await pool.query(
+        'INSERT INTO audit_logs (user_id, action, resource_type, details) VALUES (?, ?, ?, ?)',
+        [decoded.id, 'DATA_DELETION_REQUESTED', 'LEGAL_COMPLIANCE_LEY8968', JSON.stringify({ email: decoded.email })]
+      );
+    }
+
+    res.json({
+      success: true,
+      message: 'Su solicitud de baja y supresión de datos ha sido procesada con éxito según la Ley 8968.'
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Error al procesar la solicitud de baja.' });
+  }
+});
+
+// POST /api/auth/recover-password (RF-03: Generación de token de un solo uso para recuperación)
+router.post('/recover-password', authLimiter, async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ success: false, message: 'Debe ingresar su correo electrónico.' });
+    }
+
+    let userExists = false;
+    if (pool) {
+      const [rows] = await pool.query('SELECT id, full_name, email FROM users WHERE email = ?', [email]);
+      if (rows.length > 0) userExists = true;
+    } else {
+      userExists = true;
+    }
+
+    if (!userExists) {
+      return res.status(404).json({
+        success: false,
+        message: 'No se encontró ninguna cuenta asociada a este correo electrónico.'
+      });
+    }
+
+    // Token temporal de restablecimiento (15 minutos)
+    const resetToken = jwt.sign({ email, purpose: 'PASSWORD_RESET' }, JWT_SECRET, { expiresIn: '15m' });
+
+    if (pool) {
+      await pool.query(
+        'INSERT INTO audit_logs (action, resource_type, details) VALUES (?, ?, ?)',
+        ['PASSWORD_RESET_REQUESTED', 'USER_SECURITY', JSON.stringify({ email })]
+      );
+    }
+
+    res.json({
+      success: true,
+      message: 'Se ha enviado un enlace seguro y token de recuperación temporal a su correo.',
+      resetToken // Para visualización/pruebas en el prototipo
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Error al procesar la solicitud de recuperación.' });
+  }
+});
+
+// POST /api/auth/reset-password (RF-03: Restablecer contraseña con token de recuperación)
+router.post('/reset-password', authLimiter, async (req, res) => {
+  try {
+    const { resetToken, newPassword } = req.body;
+    if (!resetToken || !newPassword || newPassword.length < 8) {
+      return res.status(400).json({ success: false, message: 'Token requerido y la nueva clave debe tener al menos 8 caracteres.' });
+    }
+
+    const decoded = jwt.verify(resetToken, JWT_SECRET);
+    if (decoded.purpose !== 'PASSWORD_RESET') {
+      return res.status(400).json({ success: false, message: 'Token no autorizado para cambio de contraseña.' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    if (pool) {
+      await pool.query('UPDATE users SET password_hash = ? WHERE email = ?', [passwordHash, decoded.email]);
+      await pool.query(
+        'INSERT INTO audit_logs (action, resource_type, details) VALUES (?, ?, ?)',
+        ['PASSWORD_RESET_COMPLETED', 'USER_SECURITY', JSON.stringify({ email: decoded.email })]
+      );
+    }
+
+    res.json({
+      success: true,
+      message: 'Contraseña restablecida exitosamente. Ya puede iniciar sesión con su nueva clave.'
+    });
+  } catch (error) {
+    res.status(400).json({ success: false, message: 'El token de recuperación es inválido o ha expirado.' });
+  }
+});
+
 module.exports = router;

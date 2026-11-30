@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck, Activity, Search, AlertTriangle, ShieldAlert, CheckCircle2,
   FileText, Users, Eye, Database, Lock, Mail, Link as LinkIcon, MessageSquare,
@@ -13,12 +13,41 @@ export default function App() {
 
   // Vista activa (por defecto: 04 Dashboard usuario o 01 Login)
   const [activeScreen, setActiveScreen] = useState('04 Dashboard usuario');
-  const [selectedAgent, setSelectedAgent] = useState('mailGuard');
   const [previewMode, setPreviewMode] = useState('DESKTOP'); // 'DESKTOP' | 'MOBILE'
 
   // Estados de inputs
-  const [loginEmail, setLoginEmail] = useState('nombre@correo.com');
-  const [loginPass, setLoginPass] = useState('••••••••••');
+  const [loginEmail, setLoginEmail] = useState('admin@safelink.cr');
+  const [loginPass, setLoginPass] = useState('SafeLink2026!');
+  const [authMsg, setAuthMsg] = useState({ text: '', isError: false });
+
+  // Registro (RF-01)
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPass, setRegPass] = useState('');
+  const [regTerms, setRegTerms] = useState(true);
+
+  // Recuperación (RF-03)
+  const [recoverEmail, setRecoverEmail] = useState('');
+  const [recoverMsg, setRecoverMsg] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+
+  // Perfil (RF-19)
+  const [profileName, setProfileName] = useState(user?.fullName || 'Carlos Solano (Admin)');
+  const [profileMsg, setProfileMsg] = useState('');
+
+  // Historial Real (RF-14)
+  const [historyList, setHistoryList] = useState([]);
+  const [selectedRecord, setSelectedRecord] = useState(null);
+
+  // Dashboards Métricas (RF-05)
+  const [dashboardMetrics, setDashboardMetrics] = useState([
+    { label: 'Análisis', value: 128 },
+    { label: 'Alertas', value: 34 },
+    { label: 'Sin alertas', value: 86 }
+  ]);
+
+  // Agentes
   const [agentInput, setAgentInput] = useState('');
   const [agentLoading, setAgentLoading] = useState(false);
   const [agentResult, setAgentResult] = useState(null);
@@ -47,16 +76,147 @@ export default function App() {
     '28 SafeAssistant', '29 SafeCoach', '30 ThreatIntel', '31 Reputación externa'
   ];
 
-  // Ejecución real de agente
+  // Cargar métricas dinámicas al cambiar de dashboard
+  useEffect(() => {
+    let roleQuery = 'ROLE_USER';
+    if (activeScreen.includes('analista')) roleQuery = 'ROLE_SECURITY_ANALYST';
+    else if (activeScreen.includes('administrador')) roleQuery = 'ROLE_ADMIN';
+    else if (activeScreen.includes('auditor')) roleQuery = 'ROLE_AUDITOR';
+
+    fetch(`/api/analysis/dashboard-metrics?role=${roleQuery}`)
+      .then(res => res.json())
+      .then(d => {
+        if (d.success && d.metrics) setDashboardMetrics(d.metrics);
+      })
+      .catch(() => {});
+  }, [activeScreen]);
+
+  // Cargar historial real desde MySQL (RF-14)
+  useEffect(() => {
+    if (activeScreen === '09 Historial' || activeScreen.includes('Dashboard')) {
+      fetch('/api/analysis/history')
+        .then(res => res.json())
+        .then(d => {
+          if (d.success && d.data) setHistoryList(d.data);
+        })
+        .catch(() => {});
+    }
+  }, [activeScreen]);
+
+  // Handler Login real con MySQL
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setAuthMsg({ text: '', isError: false });
+    const res = await login(loginEmail, loginPass);
+    if (res.success) {
+      setAuthMsg({ text: 'Acceso seguro concedido.', isError: false });
+      setTimeout(() => setActiveScreen('04 Dashboard usuario'), 400);
+    } else {
+      setAuthMsg({ text: res.message || 'Credenciales inválidas', isError: true });
+    }
+  };
+
+  // Handler Registro real con MySQL (RF-01)
+  const handleRegister = async (e) => {
+    e.preventDefault();
+    if (!regTerms) {
+      alert('Debe aceptar las políticas de privacidad y términos bajo la Ley 8968.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName: regName, email: regEmail, password: regPass })
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert('Cuenta creada exitosamente en la base de datos.');
+        setActiveScreen('01 Login');
+      } else {
+        alert(data.message);
+      }
+    } catch (err) {
+      alert('Error al conectar con el servidor.');
+    }
+  };
+
+  // Handler Recuperación (RF-03)
+  const handleRecover = async (e) => {
+    e.preventDefault();
+    setRecoverMsg('');
+    try {
+      const res = await fetch('/api/auth/recover-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: recoverEmail })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setRecoverMsg(data.message);
+        if (data.resetToken) setResetToken(data.resetToken);
+      } else {
+        setRecoverMsg(data.message);
+      }
+    } catch (err) {
+      setRecoverMsg('Error al solicitar recuperación.');
+    }
+  };
+
+  // Handler Restablecer Contraseña (RF-03)
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resetToken, newPassword })
+      });
+      const data = await res.json();
+      alert(data.message);
+      if (data.success) {
+        setActiveScreen('01 Login');
+      }
+    } catch (err) {
+      alert('Error al restablecer la contraseña.');
+    }
+  };
+
+  // Handler Actualizar Perfil (RF-19)
+  const handleUpdateProfile = async (e) => {
+    e.preventDefault();
+    setProfileMsg('');
+    try {
+      const token = localStorage.getItem('safelink_token');
+      const res = await fetch('/api/auth/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ fullName: profileName })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setProfileMsg('Perfil actualizado correctamente en la base de datos.');
+      } else {
+        setProfileMsg(data.message || 'Error al actualizar');
+      }
+    } catch (err) {
+      setProfileMsg('Error al conectar con la base de datos.');
+    }
+  };
+
+  // Ejecución real de agente (RF-06 a RF-13)
   const handleRunAgent = async (codeName) => {
     setAgentLoading(true);
     setAgentResult(null);
 
     let type = 'TEXT_MESSAGE';
-    if (codeName === 'mailGuard') type = 'EMAIL';
-    else if (codeName === 'linkGuard') type = 'URL';
-    else if (codeName === 'offerGuard') type = 'JOB_OFFER';
-    else if (codeName === 'visionGuard') type = 'IMAGE_RECEIPT';
+    if (codeName.includes('mail')) type = 'EMAIL';
+    else if (codeName.includes('link')) type = 'URL';
+    else if (codeName.includes('offer')) type = 'JOB_OFFER';
+    else if (codeName.includes('vision')) type = 'IMAGE_RECEIPT';
 
     try {
       const res = await fetch('/api/analysis/scan', {
@@ -182,7 +342,7 @@ export default function App() {
                   </nav>
                 </div>
 
-                {/* Menú de Roles y Páginas Especiales */}
+                {/* Menú de Roles y Dashboards (RF-04 y RF-05) */}
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500 block mb-2 px-3">
                     DASHBOARDS & ROLES
@@ -227,7 +387,10 @@ export default function App() {
               {/* Botón Salir / Login */}
               <div className="pt-4 border-t border-[#222222]">
                 <button
-                  onClick={() => setActiveScreen('01 Login')}
+                  onClick={() => {
+                    logout();
+                    setActiveScreen('01 Login');
+                  }}
                   className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-[#000000] border border-[#222222] text-xs text-gray-400 hover:text-[#FF9DAB] hover:border-[#FF9DAB]/40 transition"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -246,14 +409,20 @@ export default function App() {
                 <span className="font-bold text-sm tracking-tight text-[#F8F5FF]">SafeLink AI</span>
               </div>
               <div className="flex items-center gap-2 text-xs font-mono text-gray-400">
-                <span className="text-[#4EDEA3]">● ACTIVO</span>
+                {user ? (
+                  <span className="text-gray-300">
+                    {user.fullName} (<strong className="text-[#D8B4FE]">{user.role}</strong>)
+                  </span>
+                ) : (
+                  <span className="text-[#4EDEA3]">● ACTIVO</span>
+                )}
               </div>
             </div>
 
             {/* ÁREA DE CONTENIDO VARIABLE */}
             <main className="flex-1 p-6 overflow-y-auto">
               
-              {/* ---------------- 01 LOGIN ---------------- */}
+              {/* ---------------- 01 LOGIN (RF-02) ---------------- */}
               {activeScreen === '01 Login' && (
                 <div className="max-w-md mx-auto my-auto pt-8 space-y-6">
                   <div className="text-center space-y-2">
@@ -262,7 +431,15 @@ export default function App() {
                     <p className="text-xs text-gray-400">Protege tu identidad digital</p>
                   </div>
 
-                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  {authMsg.text && (
+                    <div className={`p-3 rounded-xl text-xs font-mono border ${
+                      authMsg.isError ? 'bg-[#FF9DAB]/10 border-[#FF9DAB]/30 text-[#FF9DAB]' : 'bg-[#4EDEA3]/10 border-[#4EDEA3]/30 text-[#4EDEA3]'
+                    }`}>
+                      {authMsg.text}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleLogin} className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
                     <div>
                       <label className="block text-xs font-mono text-gray-400 mb-1">Correo</label>
                       <input
@@ -285,25 +462,25 @@ export default function App() {
                     </div>
 
                     <button
-                      onClick={() => setActiveScreen('04 Dashboard usuario')}
+                      type="submit"
                       className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition shadow-[0_0_15px_rgba(168,85,247,0.3)]"
                     >
                       Iniciar sesión
                     </button>
 
                     <div className="flex justify-between pt-2 text-[11px] text-gray-400 font-mono">
-                      <button onClick={() => setActiveScreen('03 Recuperación')} className="hover:text-[#D8B4FE]">
+                      <button type="button" onClick={() => setActiveScreen('03 Recuperación')} className="hover:text-[#D8B4FE]">
                         Volver al acceso
                       </button>
-                      <button onClick={() => setActiveScreen('02 Registro')} className="hover:text-[#D8B4FE]">
+                      <button type="button" onClick={() => setActiveScreen('02 Registro')} className="hover:text-[#D8B4FE]">
                         Crear cuenta
                       </button>
                     </div>
-                  </div>
+                  </form>
                 </div>
               )}
 
-              {/* ---------------- 02 REGISTRO ---------------- */}
+              {/* ---------------- 02 REGISTRO (RF-01) ---------------- */}
               {activeScreen === '02 Registro' && (
                 <div className="max-w-md mx-auto my-auto pt-6 space-y-6">
                   <div className="text-center space-y-2">
@@ -312,12 +489,15 @@ export default function App() {
                     <p className="text-xs text-gray-400">Protege tu identidad digital</p>
                   </div>
 
-                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  <form onSubmit={handleRegister} className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
                     <div>
                       <label className="block text-xs font-mono text-gray-400 mb-1">Nombre</label>
                       <input
                         type="text"
-                        placeholder="Tu nombre"
+                        required
+                        value={regName}
+                        onChange={(e) => setRegName(e.target.value)}
+                        placeholder="Tu nombre completo"
                         className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
                       />
                     </div>
@@ -325,6 +505,9 @@ export default function App() {
                       <label className="block text-xs font-mono text-gray-400 mb-1">Correo</label>
                       <input
                         type="email"
+                        required
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
                         placeholder="nombre@correo.com"
                         className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
                       />
@@ -333,97 +516,127 @@ export default function App() {
                       <label className="block text-xs font-mono text-gray-400 mb-1">Contraseña</label>
                       <input
                         type="password"
-                        placeholder="••••••••••"
+                        required
+                        value={regPass}
+                        onChange={(e) => setRegPass(e.target.value)}
+                        placeholder="Al menos 8 caracteres"
                         className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
                       />
                     </div>
 
                     <div className="flex items-center gap-2 text-xs text-gray-400">
-                      <input type="checkbox" id="terms" className="accent-[#A855F7]" defaultChecked />
-                      <label htmlFor="terms">Acepto términos y privacidad</label>
+                      <input
+                        type="checkbox"
+                        id="terms"
+                        checked={regTerms}
+                        onChange={(e) => setRegTerms(e.target.checked)}
+                        className="accent-[#A855F7]"
+                      />
+                      <label htmlFor="terms">Acepto términos y privacidad (Ley 8968)</label>
                     </div>
 
                     <button
-                      onClick={() => setActiveScreen('04 Dashboard usuario')}
+                      type="submit"
                       className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition"
                     >
                       Crear cuenta
                     </button>
 
                     <div className="text-center pt-2 text-[11px] text-gray-400 font-mono">
-                      <button onClick={() => setActiveScreen('01 Login')} className="hover:text-[#D8B4FE]">
-                        Volver al acceso / Crear cuenta
+                      <button type="button" onClick={() => setActiveScreen('01 Login')} className="hover:text-[#D8B4FE]">
+                        Volver al acceso / Iniciar sesión
                       </button>
                     </div>
-                  </div>
+                  </form>
                 </div>
               )}
 
-              {/* ---------------- 03 RECUPERACIÓN ---------------- */}
+              {/* ---------------- 03 RECUPERACIÓN (RF-03) ---------------- */}
               {activeScreen === '03 Recuperación' && (
-                <div className="max-w-md mx-auto my-auto pt-8 space-y-6">
+                <div className="max-w-md mx-auto my-auto pt-6 space-y-6">
                   <div className="text-center space-y-2">
                     <h1 className="text-2xl font-bold text-[#F8F5FF]">Recuperación</h1>
                     <p className="text-xs font-mono text-[#D8B4FE]">Acceso seguro</p>
                     <p className="text-xs text-gray-400">Protege tu identidad digital</p>
                   </div>
 
-                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  {recoverMsg && (
+                    <div className="p-3 rounded-xl bg-[#222222] border border-[#A855F7]/30 text-xs text-[#D8B4FE] font-mono">
+                      {recoverMsg}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleRecover} className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
                     <div>
                       <label className="block text-xs font-mono text-gray-400 mb-1">Correo</label>
                       <input
                         type="email"
+                        required
+                        value={recoverEmail}
+                        onChange={(e) => setRecoverEmail(e.target.value)}
                         placeholder="nombre@correo.com"
                         className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
                       />
                     </div>
 
                     <button
-                      onClick={() => alert('Enlace de recuperación enviado.')}
+                      type="submit"
                       className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition"
                     >
                       Enviar recuperación
                     </button>
+                  </form>
 
-                    <div className="text-center pt-2 text-[11px] text-gray-400 font-mono">
-                      <button onClick={() => setActiveScreen('01 Login')} className="hover:text-[#D8B4FE]">
-                        Volver al acceso / Iniciar sesión
+                  {/* Formulario de Restablecimiento si se generó el token */}
+                  {resetToken && (
+                    <form onSubmit={handleResetPassword} className="bg-[#111111] border border-[#4EDEA3]/30 rounded-2xl p-6 space-y-4">
+                      <h3 className="text-xs font-bold text-[#4EDEA3] font-mono">ESTABLECER NUEVA CONTRASEÑA</h3>
+                      <div>
+                        <label className="block text-xs font-mono text-gray-400 mb-1">Nueva Contraseña</label>
+                        <input
+                          type="password"
+                          required
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="Mínimo 8 caracteres"
+                          className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="w-full py-2.5 rounded-xl bg-[#4EDEA3] hover:bg-[#3ec48e] text-black text-xs font-bold transition"
+                      >
+                        Restablecer clave ahora
                       </button>
-                    </div>
+                    </form>
+                  )}
+
+                  <div className="text-center pt-2 text-[11px] text-gray-400 font-mono">
+                    <button onClick={() => setActiveScreen('01 Login')} className="hover:text-[#D8B4FE]">
+                      Volver al acceso / Iniciar sesión
+                    </button>
                   </div>
                 </div>
               )}
 
-              {/* ---------------- 04-07 DASHBOARDS (Usuario, Analista, Admin, Auditor) ---------------- */}
+              {/* ---------------- 04-07 DASHBOARDS (RF-05) ---------------- */}
               {['04 Dashboard usuario', '05 Dashboard analista', '06 Dashboard administrador', '07 Dashboard auditor'].includes(activeScreen) && (
                 <div className="space-y-6">
                   <div className="flex items-center justify-between">
                     <div>
                       <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
-                      <p className="text-xs text-gray-400">Panel de control y monitoreo de actividad</p>
+                      <p className="text-xs text-gray-400">Panel de control y monitoreo en tiempo real desde MySQL</p>
                     </div>
                   </div>
 
                   {/* 3 Métricas en Lavanda */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="bg-[#111111] border border-[#222222] rounded-2xl p-5 space-y-1">
-                      <span className="text-xs font-mono text-gray-400">
-                        {activeScreen.includes('analista') ? 'Incidentes' : (activeScreen.includes('administrador') ? 'Usuarios' : (activeScreen.includes('auditor') ? 'Eventos' : 'Análisis'))}
-                      </span>
-                      <p className="text-3xl font-bold font-mono text-[#D8B4FE]">128</p>
-                    </div>
-                    <div className="bg-[#111111] border border-[#222222] rounded-2xl p-5 space-y-1">
-                      <span className="text-xs font-mono text-gray-400">
-                        {activeScreen.includes('analista') ? 'Pendientes' : (activeScreen.includes('administrador') ? 'Agentes' : (activeScreen.includes('auditor') ? 'Consentimientos' : 'Alertas'))}
-                      </span>
-                      <p className="text-3xl font-bold font-mono text-[#D8B4FE]">34</p>
-                    </div>
-                    <div className="bg-[#111111] border border-[#222222] rounded-2xl p-5 space-y-1">
-                      <span className="text-xs font-mono text-gray-400">
-                        {activeScreen.includes('analista') ? 'Validados' : (activeScreen.includes('administrador') ? 'Servicios' : (activeScreen.includes('auditor') ? 'Solicitudes' : 'Sin alertas'))}
-                      </span>
-                      <p className="text-3xl font-bold font-mono text-[#D8B4FE]">86</p>
-                    </div>
+                    {dashboardMetrics.map((m, idx) => (
+                      <div key={idx} className="bg-[#111111] border border-[#222222] rounded-2xl p-5 space-y-1">
+                        <span className="text-xs font-mono text-gray-400">{m.label}</span>
+                        <p className="text-3xl font-bold font-mono text-[#D8B4FE]">{m.value}</p>
+                      </div>
+                    ))}
                   </div>
 
                   {/* Actividad semanal */}
@@ -449,25 +662,21 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Actividad reciente */}
+                  {/* Actividad reciente conectada a MySQL */}
                   <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
                     <div>
                       <h3 className="text-sm font-bold text-[#F8F5FF]">Actividad reciente</h3>
-                      <p className="text-xs font-mono text-gray-400">Estado de los registros</p>
+                      <p className="text-xs font-mono text-gray-400">Estado de los registros en base de datos</p>
                     </div>
                     <div className="space-y-2 font-mono text-xs">
-                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl flex items-center justify-between">
-                        <span>Registro #102</span>
-                        <span className="text-[#D8B4FE]">Revisado</span>
-                      </div>
-                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl flex items-center justify-between">
-                        <span>Registro #103</span>
-                        <span className="text-[#FF9DAB]">Pendiente</span>
-                      </div>
-                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl flex items-center justify-between">
-                        <span>Registro #104</span>
-                        <span className="text-[#4EDEA3]">Completado</span>
-                      </div>
+                      {historyList.slice(0, 3).map((r, i) => (
+                        <div key={i} className="p-3 bg-[#000000] border border-[#222222] rounded-xl flex items-center justify-between">
+                          <span className="text-gray-300">Registro #{r.id.replace('ANL-', '')} · {r.targetType}</span>
+                          <span className={r.verdict === 'ALTO_RIESGO' ? 'text-[#FF9DAB]' : (r.verdict === 'POSIBLE_RIESGO' ? 'text-[#D8B4FE]' : 'text-[#4EDEA3]')}>
+                            {r.verdict}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -512,13 +721,13 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 09 HISTORIAL / 11 AMENAZAS / 14 ADMIN / 15 RAG / 16 GOBERNANZA / 22 GESTION BAJAS ---------------- */}
+              {/* ---------------- 09 HISTORIAL (RF-14: Conectado a MySQL) ---------------- */}
               {['09 Historial', '11 Centro de amenazas', '13 Reportes', '14 Administración', '15 Documentos RAG', '16 Gobernanza y bitácoras', '22 Gestión de bajas'].includes(activeScreen) && (
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
-                      <p className="text-xs text-gray-400">Registros y trazabilidad de eventos del sistema</p>
+                      <p className="text-xs text-gray-400">Registros y trazabilidad de eventos del sistema (MySQL)</p>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -545,18 +754,17 @@ export default function App() {
                       <span>Nombre / Estado / Acción</span>
                     </div>
                     <div className="divide-y divide-[#222222] text-xs font-mono">
-                      {[
-                        { title: activeScreen.includes('amenazas') ? 'Suplantación bancaria' : (activeScreen.includes('Gobernanza') ? 'Consentimiento' : (activeScreen.includes('RAG') ? 'Guía de Canales Oficiales CR' : 'Registro de análisis #102')), date: '2026-11-26' },
-                        { title: activeScreen.includes('amenazas') ? 'Oferta falsa' : (activeScreen.includes('Gobernanza') ? 'Acceso autorizado' : (activeScreen.includes('RAG') ? 'Patrón Estafa Carcelaria' : 'Registro de análisis #103')), date: '2026-11-25' },
-                        { title: activeScreen.includes('amenazas') ? 'Mensaje urgente' : (activeScreen.includes('Gobernanza') ? 'Ejecución de agente' : (activeScreen.includes('RAG') ? 'Forense Comprobante SINPE' : 'Registro de análisis #104')), date: '2026-11-24' }
-                      ].map((r, i) => (
+                      {historyList.map((r, i) => (
                         <div key={i} className="p-4 flex items-center justify-between hover:bg-[#1a1a1a] transition">
                           <div>
-                            <p className="text-[#F8F5FF] font-semibold">{r.title}</p>
-                            <span className="text-[10px] text-gray-500">{r.date}</span>
+                            <p className="text-[#F8F5FF] font-semibold">{r.targetType}: {r.redactedInput?.slice(0, 45)}</p>
+                            <span className="text-[10px] text-gray-500">{new Date(r.createdAt).toLocaleString()}</span>
                           </div>
                           <button
-                            onClick={() => setActiveScreen('10 Detalle de análisis')}
+                            onClick={() => {
+                              setSelectedRecord(r);
+                              setActiveScreen('10 Detalle de análisis');
+                            }}
                             className="text-[#D8B4FE] hover:underline flex items-center gap-1"
                           >
                             Revisar detalle →
@@ -580,37 +788,39 @@ export default function App() {
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="text-xs font-mono text-[#FF9DAB] uppercase">Veredicto Preventivo</span>
-                        <h2 className="text-lg font-bold text-[#F8F5FF]">Riesgo alto detectado</h2>
+                        <h2 className="text-lg font-bold text-[#F8F5FF]">
+                          {selectedRecord ? selectedRecord.verdict : 'Riesgo alto detectado'}
+                        </h2>
                       </div>
                       <div className="text-right">
-                        <span className="text-2xl font-mono font-bold text-[#D8B4FE]">88 / 100</span>
+                        <span className="text-2xl font-mono font-bold text-[#D8B4FE]">
+                          {selectedRecord ? selectedRecord.riskScore : 88} / 100
+                        </span>
                         <p className="text-[10px] font-mono text-gray-400">índice ilustrativo</p>
                       </div>
                     </div>
 
                     <div className="p-3 rounded-xl bg-[#000000] border border-[#222222] font-mono text-xs text-[#D8B4FE]">
-                      dominio-ejemplo.invalid
+                      {selectedRecord ? selectedRecord.redactedInput : 'dominio-ejemplo.invalid'}
                     </div>
 
                     <div className="space-y-2">
                       <h3 className="text-xs font-mono font-bold text-gray-300 uppercase">Indicadores de riesgo</h3>
                       <p className="text-xs text-gray-400">Señales que requieren revisión</p>
                       <ul className="space-y-1.5 text-xs font-mono text-gray-300">
-                        <li className="flex items-center gap-2 p-2 rounded-lg bg-[#000000] border border-[#222222]">
-                          <span className="text-[#FF9DAB]">•</span> Suplantación de identidad
-                        </li>
-                        <li className="flex items-center gap-2 p-2 rounded-lg bg-[#000000] border border-[#222222]">
-                          <span className="text-[#FF9DAB]">•</span> Lenguaje de urgencia
-                        </li>
-                        <li className="flex items-center gap-2 p-2 rounded-lg bg-[#000000] border border-[#222222]">
-                          <span className="text-[#FF9DAB]">•</span> Reputación no concluyente
-                        </li>
+                        {(selectedRecord?.indicators || ['Suplantación de identidad', 'Lenguaje de urgencia', 'Reputación no concluyente']).map((ind, i) => (
+                          <li key={i} className="flex items-center gap-2 p-2 rounded-lg bg-[#000000] border border-[#222222]">
+                            <span className="text-[#FF9DAB]">•</span> {ind}
+                          </li>
+                        ))}
                       </ul>
                     </div>
 
                     <div className="p-4 rounded-xl bg-[#000000] border border-[#222222] space-y-1">
                       <h4 className="text-xs font-bold text-[#D8B4FE] uppercase">Recomendaciones</h4>
-                      <p className="text-xs text-gray-300">Verificar mediante canales oficiales</p>
+                      <p className="text-xs text-gray-300">
+                        {selectedRecord ? selectedRecord.summary : 'Verificar mediante canales oficiales'}
+                      </p>
                     </div>
 
                     <div className="flex gap-3">
@@ -662,41 +872,64 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 17 PERFIL ---------------- */}
+              {/* ---------------- 17 PERFIL (RF-19: Edición y Derechos) ---------------- */}
               {activeScreen === '17 Perfil' && (
                 <div className="max-w-md mx-auto space-y-6">
                   <div>
                     <h1 className="text-2xl font-bold text-[#F8F5FF]">Perfil</h1>
-                    <p className="text-xs text-gray-400">Gestión de usuario y preferencias de privacidad</p>
+                    <p className="text-xs text-gray-400">Gestión de usuario y preferencias de privacidad (Ley 8968)</p>
                   </div>
 
-                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  {profileMsg && (
+                    <div className="p-3 rounded-xl bg-[#4EDEA3]/10 border border-[#4EDEA3]/30 text-[#4EDEA3] text-xs font-mono">
+                      {profileMsg}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleUpdateProfile} className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
                     <div>
-                      <span className="text-xs font-mono text-gray-400 block mb-1">Nombre</span>
-                      <p className="text-sm font-semibold text-white">Carlos Solano (Admin)</p>
+                      <span className="text-xs font-mono text-gray-400 block mb-1">Nombre Completo</span>
+                      <input
+                        type="text"
+                        value={profileName}
+                        onChange={(e) => setProfileName(e.target.value)}
+                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                      />
                     </div>
                     <div>
-                      <span className="text-xs font-mono text-gray-400 block mb-1">Correo</span>
-                      <p className="text-sm font-mono text-[#D8B4FE]">admin@safelink.cr</p>
+                      <span className="text-xs font-mono text-gray-400 block mb-1">Correo (Inmutable)</span>
+                      <p className="text-sm font-mono text-[#D8B4FE] p-2 bg-[#000000] rounded-xl border border-[#222222]">
+                        {user?.email || 'admin@safelink.cr'}
+                      </p>
                     </div>
                     <div>
                       <span className="text-xs font-mono text-gray-400 block mb-1">Rol en SafeLink</span>
-                      <p className="text-xs font-mono text-[#4EDEA3]">ROLE_ADMIN</p>
+                      <p className="text-xs font-mono text-[#4EDEA3]">
+                        {user?.role || 'ROLE_ADMIN'}
+                      </p>
                     </div>
+
+                    <button
+                      type="submit"
+                      className="w-full py-2 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition"
+                    >
+                      Guardar Cambios de Perfil
+                    </button>
 
                     <div className="pt-4 border-t border-[#222222] space-y-2">
                       <button
+                        type="button"
                         onClick={() => setActiveScreen('20 Solicitud de baja')}
                         className="text-xs font-mono text-[#FF9DAB] hover:underline block"
                       >
                         Solicitar baja o eliminación de datos →
                       </button>
                     </div>
-                  </div>
+                  </form>
                 </div>
               )}
 
-              {/* ---------------- 18 PRIVACIDAD / 19 TERMINOS / 20 SOLICITUD BAJA / 21 ESTADO BAJA ---------------- */}
+              {/* ---------------- 18 PRIVACIDAD / 19 TERMINOS / 20 SOLICITUD BAJA / 21 ESTADO BAJA (RF-23) ---------------- */}
               {['18 Política de privacidad', '19 Términos y condiciones', '20 Solicitud de baja', '21 Estado de baja'].includes(activeScreen) && (
                 <div className="max-w-2xl mx-auto space-y-6">
                   <div>
@@ -725,7 +958,14 @@ export default function App() {
                     {activeScreen === '20 Solicitud de baja' && (
                       <div className="pt-2">
                         <button
-                          onClick={() => setActiveScreen('21 Estado de baja')}
+                          onClick={async () => {
+                            const token = localStorage.getItem('safelink_token');
+                            await fetch('/api/auth/request-data-deletion', {
+                              method: 'POST',
+                              headers: { 'Authorization': `Bearer ${token}` }
+                            });
+                            setActiveScreen('21 Estado de baja');
+                          }}
                           className="w-full py-2.5 rounded-xl bg-[#FF9DAB]/20 border border-[#FF9DAB]/40 text-[#FF9DAB] font-mono font-bold hover:bg-[#FF9DAB]/30 transition"
                         >
                           Confirmar Solicitud de Baja
@@ -735,14 +975,14 @@ export default function App() {
 
                     {activeScreen === '21 Estado de baja' && (
                       <div className="p-4 rounded-xl bg-[#4EDEA3]/10 border border-[#4EDEA3]/30 text-[#4EDEA3] font-mono">
-                        ✓ Su solicitud de baja ha sido procesada con éxito bajo la política de conservación de datos.
+                        ✓ Su solicitud de baja ha sido procesada con éxito en la base de datos bajo la Ley 8968.
                       </div>
                     )}
                   </div>
                 </div>
               )}
 
-              {/* ---------------- 23-30 PANTALLAS DE AGENTES ESPECÍFICOS (MailGuard, LinkGuard, ScamGuard, etc.) ---------------- */}
+              {/* ---------------- 23-30 PANTALLAS DE AGENTES ESPECÍFICOS ---------------- */}
               {['23 MailGuard', '24 LinkGuard', '25 ScamGuard', '26 VisionGuard', '27 OfferGuard', '28 SafeAssistant', '29 SafeCoach', '30 ThreatIntel'].includes(activeScreen) && (
                 <div className="space-y-6 max-w-3xl mx-auto">
                   <div className="flex items-center justify-between">
