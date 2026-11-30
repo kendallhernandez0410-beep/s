@@ -67,9 +67,4 @@ npm install
 npm run dev     # Inicia en http://localhost:5173
 ```
 
----
 
-## 🛡️ Credenciales de Demostración
-- **Administrador:** `admin@safelink.cr` / `SafeLink2026!`
-- **Analista:** `analyst@safelink.cr` / `SafeLink2026!`
-- **Usuario Ciudadano:** `mariana@safelink.cr` / `SafeLink2026!`
