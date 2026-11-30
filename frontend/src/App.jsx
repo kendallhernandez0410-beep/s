@@ -4,16 +4,20 @@ import {
   FileText, Users, Eye, Database, Lock, Mail, Link as LinkIcon, MessageSquare,
   Image as ImageIcon, Briefcase, Bot, GraduationCap, ChevronRight, Download,
   ArrowRight, Shield, Layers, HelpCircle, AlertOctagon, History, UserCheck,
-  Smartphone, Monitor, LogOut, CheckSquare, Sparkles, Filter, RefreshCw
+  Smartphone, Monitor, LogOut, CheckSquare, Sparkles, Filter, RefreshCw,
+  Sun, Moon, Menu, X
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
+import { useTheme } from './context/ThemeContext';
 
 export default function App() {
   const { user, login, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
 
   // Vista activa (por defecto: 04 Dashboard usuario o 01 Login)
   const [activeScreen, setActiveScreen] = useState('04 Dashboard usuario');
-  const [previewMode, setPreviewMode] = useState('DESKTOP'); // 'DESKTOP' | 'MOBILE'
+  const [previewMode, setPreviewMode] = useState('RESPONSIVE'); // 'RESPONSIVE' | 'DESKTOP' | 'MOBILE'
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Estados de inputs
   const [loginEmail, setLoginEmail] = useState('admin@safelink.cr');
@@ -244,20 +248,36 @@ export default function App() {
     }
   };
 
+  // Determinación de clases de contenedor según el modo seleccionado
+  const containerClasses = () => {
+    if (previewMode === 'MOBILE') {
+      return 'max-w-[420px] min-h-[720px] flex-col border border-border-card rounded-3xl shadow-2xl';
+    }
+    if (previewMode === 'DESKTOP') {
+      return 'max-w-[1240px] min-h-[780px] border border-border-card rounded-2xl shadow-2xl';
+    }
+    // RESPONSIVE: se adapta al 100% en teléfonos, tablets y monitores
+    return 'w-full max-w-7xl min-h-[85vh] border border-border-card rounded-2xl shadow-xl flex-col md:flex-row';
+  };
+
   return (
-    <div className="min-h-screen bg-[#000000] text-[#F8F5FF] font-sans flex flex-col selection:bg-[#A855F7] selection:text-white">
-      {/* Barra superior de Mockup Viewer Selector */}
-      <div className="bg-[#111111] border-b border-[#222222] px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs z-50">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[#D8B4FE] font-bold">SAFELINK AI / CYBER PURPLE</span>
-          <span className="text-gray-500">|</span>
+    <div className="min-h-screen bg-bg-main text-text-main font-sans flex flex-col transition-colors duration-300">
+      
+      {/* Barra superior de Utilidades: Selector de Pantallas + Modo Claro/Oscuro + Selector Dispositivo */}
+      <header className="bg-bg-card border-b border-border-card px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs sticky top-0 z-50">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-primary" />
+            <span className="font-mono text-lavender font-bold tracking-tight">SAFELINK AI</span>
+          </div>
+          <span className="text-gray-400 hidden sm:inline">|</span>
           <select
             value={activeScreen}
             onChange={(e) => {
               setActiveScreen(e.target.value);
               setAgentResult(null);
             }}
-            className="bg-[#000000] border border-[#222222] text-[#D8B4FE] font-mono text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:border-[#A855F7]"
+            className="bg-bg-main border border-border-card text-lavender font-mono text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:border-primary max-w-[220px] sm:max-w-none"
           >
             {allScreens.map((s) => (
               <option key={s} value={s}>{s}</option>
@@ -265,59 +285,88 @@ export default function App() {
           </select>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center bg-[#000000] border border-[#222222] rounded-lg p-0.5">
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* Botón de Alternancia Modo Claro / Modo Oscuro */}
+          <button
+            onClick={toggleTheme}
+            className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-bg-elevated border border-border-card text-text-main hover:border-primary transition font-mono text-xs"
+            title="Alternar Modo Claro / Modo Oscuro"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-yellow-400" />
+                <span className="hidden sm:inline">Modo Claro</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-purple-600" />
+                <span className="hidden sm:inline">Modo Oscuro</span>
+              </>
+            )}
+          </button>
+
+          {/* Selector de Simulación de Dispositivo */}
+          <div className="flex items-center bg-bg-main border border-border-card rounded-lg p-0.5">
+            <button
+              onClick={() => setPreviewMode('RESPONSIVE')}
+              className={`px-2.5 py-1 rounded text-xs font-mono transition ${
+                previewMode === 'RESPONSIVE' ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
+              }`}
+              title="Adaptable a cualquier dispositivo"
+            >
+              Auto
+            </button>
             <button
               onClick={() => setPreviewMode('DESKTOP')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-mono transition ${
-                previewMode === 'DESKTOP' ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+              className={`hidden sm:flex items-center gap-1 px-2.5 py-1 rounded text-xs font-mono transition ${
+                previewMode === 'DESKTOP' ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
               }`}
             >
-              <Monitor className="w-3.5 h-3.5" /> ESCRITORIO
+              <Monitor className="w-3 h-3" /> PC
             </button>
             <button
               onClick={() => setPreviewMode('MOBILE')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-mono transition ${
-                previewMode === 'MOBILE' ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+              className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-mono transition ${
+                previewMode === 'MOBILE' ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
               }`}
             >
-              <Smartphone className="w-3.5 h-3.5" /> MÓVIL
+              <Smartphone className="w-3 h-3" /> Móvil
             </button>
           </div>
 
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#000000] border border-[#222222] font-mono text-[11px] text-[#4EDEA3]">
-            <span className="w-2 h-2 rounded-full bg-[#4EDEA3] animate-pulse"></span>
+          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-bg-main border border-border-card font-mono text-[11px] text-safe">
+            <span className="w-2 h-2 rounded-full bg-safe animate-pulse"></span>
             ● ACTIVO
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* Contenedor Principal (Escritorio o Móvil según Mockups) */}
-      <div className="flex-1 flex justify-center p-2 sm:p-6 overflow-y-auto">
-        <div className={`w-full bg-[#000000] border border-[#222222] rounded-2xl flex overflow-hidden shadow-2xl transition-all ${
-          previewMode === 'MOBILE' ? 'max-w-[420px] min-h-[720px] flex-col' : 'max-w-[1240px] min-h-[780px]'
-        }`}>
+      {/* Contenedor Adaptable y Responsivo */}
+      <div className="flex-1 flex justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
+        <div className={`w-full bg-bg-main flex overflow-hidden transition-all ${containerClasses()}`}>
 
-          {/* SIDEBAR (Solo en vista de escritorio y si no es pantalla de Login/Registro) */}
-          {previewMode === 'DESKTOP' && !['01 Login', '02 Registro', '03 Recuperación'].includes(activeScreen) && (
-            <aside className="w-64 bg-[#111111] border-r border-[#222222] p-5 flex flex-col justify-between shrink-0">
+          {/* SIDEBAR (Desktop y Tablet) */}
+          {(previewMode === 'DESKTOP' || previewMode === 'RESPONSIVE') && !['01 Login', '02 Registro', '03 Recuperación'].includes(activeScreen) && (
+            <aside className={`w-64 bg-bg-card border-r border-border-card p-5 flex-col justify-between shrink-0 transition-colors ${
+              previewMode === 'RESPONSIVE' ? 'hidden md:flex' : 'flex'
+            }`}>
               <div className="space-y-6">
                 {/* Logo SafeLink AI ● ACTIVO */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-[#222222] border border-[#A855F7]/40 flex items-center justify-center text-[#D8B4FE]">
+                    <div className="w-8 h-8 rounded-lg bg-bg-elevated border border-primary/30 flex items-center justify-center text-lavender">
                       <ShieldCheck className="w-5 h-5" />
                     </div>
-                    <span className="font-bold text-base text-[#F8F5FF] tracking-tight">SafeLink AI</span>
+                    <span className="font-bold text-base text-text-main tracking-tight">SafeLink AI</span>
                   </div>
-                  <span className="text-[10px] font-mono text-[#4EDEA3] bg-[#000000] px-2 py-0.5 rounded border border-[#222222]">
+                  <span className="text-[10px] font-mono text-safe bg-bg-main px-2 py-0.5 rounded border border-border-card">
                     ● ACTIVO
                   </span>
                 </div>
 
                 {/* Subtítulo GENERAL */}
                 <div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500 block mb-2 px-3">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted block mb-2 px-3">
                     GENERAL
                   </span>
                   <nav className="space-y-1">
@@ -330,11 +379,11 @@ export default function App() {
                           onClick={() => setActiveScreen(item.id)}
                           className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition ${
                             isActive
-                              ? 'bg-[#222222] text-[#D8B4FE] border border-[#A855F7]/30 shadow-[0_0_10px_rgba(168,85,247,0.1)]'
-                              : 'text-gray-400 hover:text-[#F8F5FF] hover:bg-[#1a1a1a]'
+                              ? 'bg-bg-elevated text-lavender border border-primary/30 shadow-[0_0_10px_rgba(168,85,247,0.1)] font-semibold'
+                              : 'text-text-muted hover:text-text-main hover:bg-bg-elevated'
                           }`}
                         >
-                          <Icon className="w-4 h-4 text-gray-400" />
+                          <Icon className="w-4 h-4 text-text-muted" />
                           <span>{item.label}</span>
                         </button>
                       );
@@ -342,16 +391,16 @@ export default function App() {
                   </nav>
                 </div>
 
-                {/* Menú de Roles y Dashboards (RF-04 y RF-05) */}
+                {/* Menú de Roles y Dashboards */}
                 <div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500 block mb-2 px-3">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted block mb-2 px-3">
                     DASHBOARDS & ROLES
                   </span>
                   <div className="grid grid-cols-2 gap-1 px-1">
                     <button
                       onClick={() => setActiveScreen('04 Dashboard usuario')}
                       className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
-                        activeScreen.includes('usuario') ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+                        activeScreen.includes('usuario') ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
                       }`}
                     >
                       • Usuario
@@ -359,7 +408,7 @@ export default function App() {
                     <button
                       onClick={() => setActiveScreen('05 Dashboard analista')}
                       className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
-                        activeScreen.includes('analista') ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+                        activeScreen.includes('analista') ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
                       }`}
                     >
                       • Analista
@@ -367,7 +416,7 @@ export default function App() {
                     <button
                       onClick={() => setActiveScreen('06 Dashboard administrador')}
                       className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
-                        activeScreen.includes('administrador') ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+                        activeScreen.includes('administrador') ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
                       }`}
                     >
                       • Admin
@@ -375,7 +424,7 @@ export default function App() {
                     <button
                       onClick={() => setActiveScreen('07 Dashboard auditor')}
                       className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
-                        activeScreen.includes('auditor') ? 'bg-[#222222] text-[#D8B4FE]' : 'text-gray-400 hover:text-white'
+                        activeScreen.includes('auditor') ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
                       }`}
                     >
                       • Auditor
@@ -385,13 +434,13 @@ export default function App() {
               </div>
 
               {/* Botón Salir / Login */}
-              <div className="pt-4 border-t border-[#222222]">
+              <div className="pt-4 border-t border-border-card">
                 <button
                   onClick={() => {
                     logout();
                     setActiveScreen('01 Login');
                   }}
-                  className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-[#000000] border border-[#222222] text-xs text-gray-400 hover:text-[#FF9DAB] hover:border-[#FF9DAB]/40 transition"
+                  className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-bg-main border border-border-card text-xs text-text-muted hover:text-alert hover:border-alert/40 transition"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Cerrar sesión</span>
@@ -400,79 +449,136 @@ export default function App() {
             </aside>
           )}
 
-          {/* CONTENIDO CENTRAL */}
-          <div className="flex-1 flex flex-col bg-[#000000]">
-            {/* Header móvil / top */}
-            <div className="p-4 border-b border-[#222222] flex items-center justify-between bg-[#111111]/40">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#D8B4FE]" />
-                <span className="font-bold text-sm tracking-tight text-[#F8F5FF]">SafeLink AI</span>
+          {/* MENU DRAWER MÓVIL (Para dispositivos móviles en modo responsive) */}
+          {mobileMenuOpen && (
+            <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm md:hidden flex">
+              <div className="w-72 bg-bg-card border-r border-border-card p-5 flex flex-col justify-between h-full shadow-2xl animate-in slide-in-from-left duration-200">
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between pb-3 border-b border-border-card">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="w-6 h-6 text-lavender" />
+                      <span className="font-bold text-base text-text-main">SafeLink AI</span>
+                    </div>
+                    <button onClick={() => setMobileMenuOpen(false)} className="p-1 rounded-lg text-text-muted">
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <nav className="space-y-1">
+                    {menuItems.map((item) => (
+                      <button
+                        key={item.id}
+                        onClick={() => {
+                          setActiveScreen(item.id);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium ${
+                          activeScreen === item.id ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted'
+                        }`}
+                      >
+                        <item.icon className="w-4 h-4" />
+                        <span>{item.label}</span>
+                      </button>
+                    ))}
+                  </nav>
+                </div>
+
+                <button
+                  onClick={() => {
+                    logout();
+                    setActiveScreen('01 Login');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-bg-main border border-border-card text-xs text-alert"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Cerrar sesión
+                </button>
               </div>
-              <div className="flex items-center gap-2 text-xs font-mono text-gray-400">
+            </div>
+          )}
+
+          {/* CONTENIDO CENTRAL */}
+          <div className="flex-1 flex flex-col bg-bg-main overflow-hidden">
+            {/* Header de Vista */}
+            <div className="p-4 border-b border-border-card flex items-center justify-between bg-bg-card/60">
+              <div className="flex items-center gap-2">
+                {/* Botón Hamburguesa en Móvil */}
+                <button
+                  onClick={() => setMobileMenuOpen(true)}
+                  className="p-1.5 rounded-lg border border-border-card bg-bg-elevated text-text-main md:hidden"
+                  title="Abrir Menú"
+                >
+                  <Menu className="w-4 h-4" />
+                </button>
+                <ShieldCheck className="w-5 h-5 text-lavender hidden sm:inline" />
+                <span className="font-bold text-sm tracking-tight text-text-main">SafeLink AI</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-mono text-text-muted">
                 {user ? (
-                  <span className="text-gray-300">
-                    {user.fullName} (<strong className="text-[#D8B4FE]">{user.role}</strong>)
+                  <span className="text-text-muted truncate max-w-[180px] sm:max-w-none">
+                    {user.fullName} (<strong className="text-lavender">{user.role}</strong>)
                   </span>
                 ) : (
-                  <span className="text-[#4EDEA3]">● ACTIVO</span>
+                  <span className="text-safe">● ACTIVO</span>
                 )}
               </div>
             </div>
 
             {/* ÁREA DE CONTENIDO VARIABLE */}
-            <main className="flex-1 p-6 overflow-y-auto">
+            <main className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto">
               
               {/* ---------------- 01 LOGIN (RF-02) ---------------- */}
               {activeScreen === '01 Login' && (
-                <div className="max-w-md mx-auto my-auto pt-8 space-y-6">
+                <div className="max-w-md mx-auto my-auto pt-4 sm:pt-8 space-y-6">
                   <div className="text-center space-y-2">
-                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Login</h1>
-                    <p className="text-xs font-mono text-[#D8B4FE]">Acceso seguro</p>
-                    <p className="text-xs text-gray-400">Protege tu identidad digital</p>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-text-main">Login</h1>
+                    <p className="text-xs font-mono text-lavender">Acceso seguro</p>
+                    <p className="text-xs text-text-muted">Protege tu identidad digital</p>
                   </div>
 
                   {authMsg.text && (
                     <div className={`p-3 rounded-xl text-xs font-mono border ${
-                      authMsg.isError ? 'bg-[#FF9DAB]/10 border-[#FF9DAB]/30 text-[#FF9DAB]' : 'bg-[#4EDEA3]/10 border-[#4EDEA3]/30 text-[#4EDEA3]'
+                      authMsg.isError ? 'bg-alert/10 border-alert/30 text-alert' : 'bg-safe/10 border-safe/30 text-safe'
                     }`}>
                       {authMsg.text}
                     </div>
                   )}
 
-                  <form onSubmit={handleLogin} className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  <form onSubmit={handleLogin} className="bg-bg-card border border-border-card rounded-2xl p-6 space-y-4 shadow-lg">
                     <div>
-                      <label className="block text-xs font-mono text-gray-400 mb-1">Correo</label>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Correo</label>
                       <input
                         type="email"
                         value={loginEmail}
                         onChange={(e) => setLoginEmail(e.target.value)}
                         placeholder="nombre@correo.com"
-                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                        className="w-full bg-bg-input border border-border-card rounded-xl px-4 py-2.5 text-xs text-text-main focus:outline-none focus:border-primary transition"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-mono text-gray-400 mb-1">Contraseña</label>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Contraseña</label>
                       <input
                         type="password"
                         value={loginPass}
                         onChange={(e) => setLoginPass(e.target.value)}
                         placeholder="••••••••••"
-                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                        className="w-full bg-bg-input border border-border-card rounded-xl px-4 py-2.5 text-xs text-text-main focus:outline-none focus:border-primary transition"
                       />
                     </div>
 
                     <button
                       type="submit"
-                      className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition shadow-[0_0_15px_rgba(168,85,247,0.3)]"
+                      className="w-full py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition shadow-md"
                     >
                       Iniciar sesión
                     </button>
 
-                    <div className="flex justify-between pt-2 text-[11px] text-gray-400 font-mono">
-                      <button type="button" onClick={() => setActiveScreen('03 Recuperación')} className="hover:text-[#D8B4FE]">
+                    <div className="flex justify-between pt-2 text-[11px] text-text-muted font-mono">
+                      <button type="button" onClick={() => setActiveScreen('03 Recuperación')} className="hover:text-lavender">
                         Volver al acceso
                       </button>
-                      <button type="button" onClick={() => setActiveScreen('02 Registro')} className="hover:text-[#D8B4FE]">
+                      <button type="button" onClick={() => setActiveScreen('02 Registro')} className="hover:text-lavender">
                         Crear cuenta
                       </button>
                     </div>
@@ -482,68 +588,68 @@ export default function App() {
 
               {/* ---------------- 02 REGISTRO (RF-01) ---------------- */}
               {activeScreen === '02 Registro' && (
-                <div className="max-w-md mx-auto my-auto pt-6 space-y-6">
+                <div className="max-w-md mx-auto my-auto pt-4 sm:pt-6 space-y-6">
                   <div className="text-center space-y-2">
-                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Registro</h1>
-                    <p className="text-xs font-mono text-[#D8B4FE]">Acceso seguro</p>
-                    <p className="text-xs text-gray-400">Protege tu identidad digital</p>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-text-main">Registro</h1>
+                    <p className="text-xs font-mono text-lavender">Acceso seguro</p>
+                    <p className="text-xs text-text-muted">Protege tu identidad digital</p>
                   </div>
 
-                  <form onSubmit={handleRegister} className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  <form onSubmit={handleRegister} className="bg-bg-card border border-border-card rounded-2xl p-6 space-y-4 shadow-lg">
                     <div>
-                      <label className="block text-xs font-mono text-gray-400 mb-1">Nombre</label>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Nombre</label>
                       <input
                         type="text"
                         required
                         value={regName}
                         onChange={(e) => setRegName(e.target.value)}
                         placeholder="Tu nombre completo"
-                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                        className="w-full bg-bg-input border border-border-card rounded-xl px-4 py-2.5 text-xs text-text-main focus:outline-none focus:border-primary"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-mono text-gray-400 mb-1">Correo</label>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Correo</label>
                       <input
                         type="email"
                         required
                         value={regEmail}
                         onChange={(e) => setRegEmail(e.target.value)}
                         placeholder="nombre@correo.com"
-                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                        className="w-full bg-bg-input border border-border-card rounded-xl px-4 py-2.5 text-xs text-text-main focus:outline-none focus:border-primary"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-mono text-gray-400 mb-1">Contraseña</label>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Contraseña</label>
                       <input
                         type="password"
                         required
                         value={regPass}
                         onChange={(e) => setRegPass(e.target.value)}
                         placeholder="Al menos 8 caracteres"
-                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                        className="w-full bg-bg-input border border-border-card rounded-xl px-4 py-2.5 text-xs text-text-main focus:outline-none focus:border-primary"
                       />
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-gray-400">
+                    <div className="flex items-center gap-2 text-xs text-text-muted">
                       <input
                         type="checkbox"
                         id="terms"
                         checked={regTerms}
                         onChange={(e) => setRegTerms(e.target.checked)}
-                        className="accent-[#A855F7]"
+                        className="accent-primary"
                       />
                       <label htmlFor="terms">Acepto términos y privacidad (Ley 8968)</label>
                     </div>
 
                     <button
                       type="submit"
-                      className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition"
+                      className="w-full py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition"
                     >
                       Crear cuenta
                     </button>
 
-                    <div className="text-center pt-2 text-[11px] text-gray-400 font-mono">
-                      <button type="button" onClick={() => setActiveScreen('01 Login')} className="hover:text-[#D8B4FE]">
+                    <div className="text-center pt-2 text-[11px] text-text-muted font-mono">
+                      <button type="button" onClick={() => setActiveScreen('01 Login')} className="hover:text-lavender">
                         Volver al acceso / Iniciar sesión
                       </button>
                     </div>
@@ -555,33 +661,33 @@ export default function App() {
               {activeScreen === '03 Recuperación' && (
                 <div className="max-w-md mx-auto my-auto pt-6 space-y-6">
                   <div className="text-center space-y-2">
-                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Recuperación</h1>
-                    <p className="text-xs font-mono text-[#D8B4FE]">Acceso seguro</p>
-                    <p className="text-xs text-gray-400">Protege tu identidad digital</p>
+                    <h1 className="text-2xl font-bold text-text-main">Recuperación</h1>
+                    <p className="text-xs font-mono text-lavender">Acceso seguro</p>
+                    <p className="text-xs text-text-muted">Protege tu identidad digital</p>
                   </div>
 
                   {recoverMsg && (
-                    <div className="p-3 rounded-xl bg-[#222222] border border-[#A855F7]/30 text-xs text-[#D8B4FE] font-mono">
+                    <div className="p-3 rounded-xl bg-bg-elevated border border-primary/30 text-xs text-lavender font-mono">
                       {recoverMsg}
                     </div>
                   )}
 
-                  <form onSubmit={handleRecover} className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  <form onSubmit={handleRecover} className="bg-bg-card border border-border-card rounded-2xl p-6 space-y-4">
                     <div>
-                      <label className="block text-xs font-mono text-gray-400 mb-1">Correo</label>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Correo</label>
                       <input
                         type="email"
                         required
                         value={recoverEmail}
                         onChange={(e) => setRecoverEmail(e.target.value)}
                         placeholder="nombre@correo.com"
-                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                        className="w-full bg-bg-input border border-border-card rounded-xl px-4 py-2.5 text-xs text-text-main focus:outline-none focus:border-primary"
                       />
                     </div>
 
                     <button
                       type="submit"
-                      className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition"
+                      className="w-full py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition"
                     >
                       Enviar recuperación
                     </button>
@@ -589,30 +695,30 @@ export default function App() {
 
                   {/* Formulario de Restablecimiento si se generó el token */}
                   {resetToken && (
-                    <form onSubmit={handleResetPassword} className="bg-[#111111] border border-[#4EDEA3]/30 rounded-2xl p-6 space-y-4">
-                      <h3 className="text-xs font-bold text-[#4EDEA3] font-mono">ESTABLECER NUEVA CONTRASEÑA</h3>
+                    <form onSubmit={handleResetPassword} className="bg-bg-card border border-safe/30 rounded-2xl p-6 space-y-4">
+                      <h3 className="text-xs font-bold text-safe font-mono">ESTABLECER NUEVA CONTRASEÑA</h3>
                       <div>
-                        <label className="block text-xs font-mono text-gray-400 mb-1">Nueva Contraseña</label>
+                        <label className="block text-xs font-mono text-text-muted mb-1">Nueva Contraseña</label>
                         <input
                           type="password"
                           required
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                           placeholder="Mínimo 8 caracteres"
-                          className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2.5 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                          className="w-full bg-bg-input border border-border-card rounded-xl px-4 py-2.5 text-xs text-text-main focus:outline-none focus:border-primary"
                         />
                       </div>
                       <button
                         type="submit"
-                        className="w-full py-2.5 rounded-xl bg-[#4EDEA3] hover:bg-[#3ec48e] text-black text-xs font-bold transition"
+                        className="w-full py-2.5 rounded-xl bg-safe text-white text-xs font-bold transition"
                       >
                         Restablecer clave ahora
                       </button>
                     </form>
                   )}
 
-                  <div className="text-center pt-2 text-[11px] text-gray-400 font-mono">
-                    <button onClick={() => setActiveScreen('01 Login')} className="hover:text-[#D8B4FE]">
+                  <div className="text-center pt-2 text-[11px] text-text-muted font-mono">
+                    <button onClick={() => setActiveScreen('01 Login')} className="hover:text-lavender">
                       Volver al acceso / Iniciar sesión
                     </button>
                   </div>
@@ -624,29 +730,29 @@ export default function App() {
                 <div className="space-y-6">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
-                      <p className="text-xs text-gray-400">Panel de control y monitoreo en tiempo real desde MySQL</p>
+                      <h1 className="text-2xl font-bold text-text-main">{activeScreen.slice(3)}</h1>
+                      <p className="text-xs text-text-muted">Panel de control y monitoreo en tiempo real desde MySQL</p>
                     </div>
                   </div>
 
                   {/* 3 Métricas en Lavanda */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     {dashboardMetrics.map((m, idx) => (
-                      <div key={idx} className="bg-[#111111] border border-[#222222] rounded-2xl p-5 space-y-1">
-                        <span className="text-xs font-mono text-gray-400">{m.label}</span>
-                        <p className="text-3xl font-bold font-mono text-[#D8B4FE]">{m.value}</p>
+                      <div key={idx} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-1 shadow-sm">
+                        <span className="text-xs font-mono text-text-muted">{m.label}</span>
+                        <p className="text-3xl font-bold font-mono text-lavender">{m.value}</p>
                       </div>
                     ))}
                   </div>
 
                   {/* Actividad semanal */}
-                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
                     <div className="flex justify-between items-center">
-                      <h3 className="text-sm font-bold text-[#F8F5FF]">Actividad semanal</h3>
-                      <span className="text-xs font-mono text-gray-400">Últimos siete días · datos de ejemplo</span>
+                      <h3 className="text-sm font-bold text-text-main">Actividad semanal</h3>
+                      <span className="text-xs font-mono text-text-muted">Últimos siete días · datos de ejemplo</span>
                     </div>
-                    {/* Barras de actividad con altura explícita garantizada en px */}
-                    <div className="flex items-end justify-between h-40 pt-6 px-2 gap-3 sm:gap-6 border-b border-[#222222] pb-3 bg-[#0a0a0a] rounded-xl">
+                    {/* Barras de actividad con altura garantizada y responsiva */}
+                    <div className="flex items-end justify-between h-40 pt-6 px-2 gap-2 sm:gap-6 border-b border-border-card pb-3 bg-bg-elevated rounded-xl">
                       {[
                         { day: 'Lun', heightPx: 65, count: 18 },
                         { day: 'Mar', heightPx: 95, count: 26 },
@@ -657,29 +763,29 @@ export default function App() {
                         { day: 'Dom', heightPx: 135, count: 42 }
                       ].map((item) => (
                         <div key={item.day} className="flex-1 flex flex-col items-center justify-end h-full group">
-                          <span className="text-[10px] font-mono text-[#D8B4FE] opacity-0 group-hover:opacity-100 transition-opacity mb-1 font-bold">
+                          <span className="text-[10px] font-mono text-lavender opacity-0 group-hover:opacity-100 transition-opacity mb-1 font-bold">
                             {item.count}
                           </span>
                           <div
-                            className="w-full max-w-[38px] bg-gradient-to-t from-[#A855F7] to-[#D8B4FE] rounded-t-md transition-all duration-300 hover:brightness-125 shadow-[0_0_12px_rgba(168,85,247,0.35)]"
+                            className="w-full max-w-[38px] bg-gradient-to-t from-primary to-lavender rounded-t-md transition-all duration-300 hover:brightness-125 shadow-md"
                             style={{ height: `${item.heightPx}px`, minHeight: '18px' }}
                           ></div>
-                          <span className="text-[11px] font-mono text-gray-400 mt-2 font-semibold">{item.day}</span>
+                          <span className="text-[11px] font-mono text-text-muted mt-2 font-semibold">{item.day}</span>
                         </div>
                       ))}
                     </div>
                   </div>
 
                   {/* Actividad reciente conectada a MySQL */}
-                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
                     <div className="flex justify-between items-center">
                       <div>
-                        <h3 className="text-sm font-bold text-[#F8F5FF]">Actividad reciente</h3>
-                        <p className="text-xs font-mono text-gray-400">Estado de los registros en base de datos</p>
+                        <h3 className="text-sm font-bold text-text-main">Actividad reciente</h3>
+                        <p className="text-xs font-mono text-text-muted">Estado de los registros en base de datos</p>
                       </div>
                       <button
                         onClick={() => setActiveScreen('09 Historial')}
-                        className="text-xs font-mono text-[#D8B4FE] hover:underline"
+                        className="text-xs font-mono text-lavender hover:underline"
                       >
                         Ver todo →
                       </button>
@@ -687,26 +793,26 @@ export default function App() {
                     <div className="space-y-2 font-mono text-xs">
                       {historyList.length > 0 ? (
                         historyList.slice(0, 5).map((r, i) => (
-                          <div key={i} className="p-3 bg-[#000000] border border-[#222222] rounded-xl flex items-center justify-between hover:border-[#A855F7]/30 transition">
-                            <div className="flex items-center gap-2">
-                              <span className="text-gray-400">Registro #{r.id.replace('ANL-', '')}</span>
-                              <span className="text-gray-500">·</span>
-                              <span className="text-[#F8F5FF] font-semibold">{r.targetType}</span>
-                              <span className="hidden sm:inline text-gray-500 text-[11px]">({r.redactedInput?.slice(0, 32)}...)</span>
+                          <div key={i} className="p-3 bg-bg-input border border-border-card rounded-xl flex items-center justify-between hover:border-primary/40 transition">
+                            <div className="flex items-center gap-2 truncate pr-2">
+                              <span className="text-text-muted shrink-0">#{r.id.replace('ANL-', '')}</span>
+                              <span className="text-text-muted">·</span>
+                              <span className="text-text-main font-semibold shrink-0">{r.targetType}</span>
+                              <span className="hidden sm:inline text-text-muted text-[11px] truncate">({r.redactedInput})</span>
                             </div>
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                               r.verdict === 'ALTO_RIESGO'
-                                ? 'bg-[#FF9DAB]/20 text-[#FF9DAB] border border-[#FF9DAB]/30'
+                                ? 'bg-alert/20 text-alert border border-alert/30'
                                 : (r.verdict === 'POSIBLE_RIESGO'
-                                  ? 'bg-[#D8B4FE]/20 text-[#D8B4FE] border border-[#D8B4FE]/30'
-                                  : 'bg-[#4EDEA3]/20 text-[#4EDEA3] border border-[#4EDEA3]/30')
+                                  ? 'bg-lavender/20 text-lavender border border-lavender/30'
+                                  : 'bg-safe/20 text-safe border border-safe/30')
                             }`}>
                               {r.verdict === 'ALTO_RIESGO' ? 'Riesgo Alto' : (r.verdict === 'POSIBLE_RIESGO' ? 'Revisado' : 'Completado')}
                             </span>
                           </div>
                         ))
                       ) : (
-                        <div className="p-4 bg-[#000000] border border-[#222222] rounded-xl text-center text-gray-400">
+                        <div className="p-4 bg-bg-input border border-border-card rounded-xl text-center text-text-muted">
                           Cargando registros recientes desde MySQL...
                         </div>
                       )}
@@ -719,8 +825,8 @@ export default function App() {
               {activeScreen === '08 Centro de análisis' && (
                 <div className="space-y-6">
                   <div>
-                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Centro de análisis</h1>
-                    <p className="text-xs text-gray-400">Seleccione el vector digital que desea inspeccionar preventivamente</p>
+                    <h1 className="text-2xl font-bold text-text-main">Centro de análisis</h1>
+                    <p className="text-xs text-text-muted">Seleccione el vector digital que desea inspeccionar preventivamente</p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -736,15 +842,15 @@ export default function App() {
                         <div
                           key={item.name}
                           onClick={() => setActiveScreen(item.target)}
-                          className="p-5 rounded-2xl bg-[#111111] border border-[#222222] hover:border-[#A855F7] transition cursor-pointer flex items-center justify-between group"
+                          className="p-5 rounded-2xl bg-bg-card border border-border-card hover:border-primary transition cursor-pointer flex items-center justify-between group shadow-sm"
                         >
                           <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-[#222222] flex items-center justify-center text-[#D8B4FE]">
+                            <div className="w-10 h-10 rounded-xl bg-bg-elevated flex items-center justify-center text-lavender">
                               <Icon className="w-5 h-5" />
                             </div>
-                            <span className="text-sm font-bold text-[#F8F5FF]">{item.name}</span>
+                            <span className="text-sm font-bold text-text-main">{item.name}</span>
                           </div>
-                          <span className="text-xs font-mono text-[#D8B4FE] group-hover:translate-x-1 transition-transform flex items-center gap-1">
+                          <span className="text-xs font-mono text-lavender group-hover:translate-x-1 transition-transform flex items-center gap-1 font-semibold">
                             Iniciar análisis →
                           </span>
                         </div>
@@ -754,25 +860,25 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 09 HISTORIAL (RF-14: Conectado a MySQL) ---------------- */}
+              {/* ---------------- 09 HISTORIAL (RF-14) ---------------- */}
               {['09 Historial', '11 Centro de amenazas', '13 Reportes', '14 Administración', '15 Documentos RAG', '16 Gobernanza y bitácoras', '22 Gestión de bajas'].includes(activeScreen) && (
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                      <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
-                      <p className="text-xs text-gray-400">Registros y trazabilidad de eventos del sistema (MySQL)</p>
+                      <h1 className="text-2xl font-bold text-text-main">{activeScreen.slice(3)}</h1>
+                      <p className="text-xs text-text-muted">Registros y trazabilidad de eventos del sistema (MySQL)</p>
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
+                      <div className="relative flex-1 sm:flex-none">
+                        <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-2.5" />
                         <input
                           type="text"
                           placeholder="Buscar y filtrar"
-                          className="bg-[#111111] border border-[#222222] rounded-xl pl-8 pr-3 py-1.5 text-xs font-mono text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                          className="bg-bg-card border border-border-card rounded-xl pl-8 pr-3 py-1.5 text-xs font-mono text-text-main focus:outline-none focus:border-primary w-full sm:w-auto"
                         />
                       </div>
-                      <select className="bg-[#111111] border border-[#222222] rounded-xl px-3 py-1.5 text-xs font-mono text-gray-300">
+                      <select className="bg-bg-card border border-border-card rounded-xl px-3 py-1.5 text-xs font-mono text-text-main">
                         <option>Todos los estados</option>
                         <option>Revisado</option>
                         <option>Pendiente</option>
@@ -781,24 +887,24 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="bg-[#111111] border border-[#222222] rounded-2xl overflow-hidden">
-                    <div className="p-4 border-b border-[#222222] text-xs font-mono text-gray-400 flex justify-between">
+                  <div className="bg-bg-card border border-border-card rounded-2xl overflow-hidden shadow-sm">
+                    <div className="p-4 border-b border-border-card text-xs font-mono text-text-muted flex justify-between">
                       <span>Registros</span>
                       <span>Nombre / Estado / Acción</span>
                     </div>
-                    <div className="divide-y divide-[#222222] text-xs font-mono">
+                    <div className="divide-y divide-border-card text-xs font-mono">
                       {historyList.map((r, i) => (
-                        <div key={i} className="p-4 flex items-center justify-between hover:bg-[#1a1a1a] transition">
-                          <div>
-                            <p className="text-[#F8F5FF] font-semibold">{r.targetType}: {r.redactedInput?.slice(0, 45)}</p>
-                            <span className="text-[10px] text-gray-500">{new Date(r.createdAt).toLocaleString()}</span>
+                        <div key={i} className="p-4 flex items-center justify-between hover:bg-bg-elevated transition">
+                          <div className="truncate pr-3">
+                            <p className="text-text-main font-semibold truncate">{r.targetType}: {r.redactedInput?.slice(0, 45)}</p>
+                            <span className="text-[10px] text-text-muted">{new Date(r.createdAt).toLocaleString()}</span>
                           </div>
                           <button
                             onClick={() => {
                               setSelectedRecord(r);
                               setActiveScreen('10 Detalle de análisis');
                             }}
-                            className="text-[#D8B4FE] hover:underline flex items-center gap-1"
+                            className="text-lavender hover:underline flex items-center gap-1 shrink-0 font-semibold"
                           >
                             Revisar detalle →
                           </button>
@@ -813,45 +919,45 @@ export default function App() {
               {['10 Detalle de análisis', '31 Reputación externa'].includes(activeScreen) && (
                 <div className="space-y-6 max-w-2xl mx-auto">
                   <div>
-                    <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
-                    <p className="text-xs text-gray-400">Informe preventivo y señales que requieren revisión</p>
+                    <h1 className="text-2xl font-bold text-text-main">{activeScreen.slice(3)}</h1>
+                    <p className="text-xs text-text-muted">Informe preventivo y señales que requieren revisión</p>
                   </div>
 
-                  <div className="bg-[#111111] border border-[#FF9DAB]/40 rounded-2xl p-6 space-y-5 bg-[#FF9DAB]/5">
+                  <div className="bg-bg-card border border-alert/40 rounded-2xl p-6 space-y-5 bg-alert/5 shadow-md">
                     <div className="flex items-center justify-between">
                       <div className="space-y-1">
-                        <span className="text-xs font-mono text-[#FF9DAB] uppercase">Veredicto Preventivo</span>
-                        <h2 className="text-lg font-bold text-[#F8F5FF]">
+                        <span className="text-xs font-mono text-alert uppercase font-bold">Veredicto Preventivo</span>
+                        <h2 className="text-lg font-bold text-text-main">
                           {selectedRecord ? selectedRecord.verdict : 'Riesgo alto detectado'}
                         </h2>
                       </div>
                       <div className="text-right">
-                        <span className="text-2xl font-mono font-bold text-[#D8B4FE]">
+                        <span className="text-2xl font-mono font-bold text-lavender">
                           {selectedRecord ? selectedRecord.riskScore : 88} / 100
                         </span>
-                        <p className="text-[10px] font-mono text-gray-400">índice ilustrativo</p>
+                        <p className="text-[10px] font-mono text-text-muted">índice ilustrativo</p>
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-[#000000] border border-[#222222] font-mono text-xs text-[#D8B4FE]">
+                    <div className="p-3 rounded-xl bg-bg-input border border-border-card font-mono text-xs text-lavender break-all">
                       {selectedRecord ? selectedRecord.redactedInput : 'dominio-ejemplo.invalid'}
                     </div>
 
                     <div className="space-y-2">
-                      <h3 className="text-xs font-mono font-bold text-gray-300 uppercase">Indicadores de riesgo</h3>
-                      <p className="text-xs text-gray-400">Señales que requieren revisión</p>
-                      <ul className="space-y-1.5 text-xs font-mono text-gray-300">
+                      <h3 className="text-xs font-mono font-bold text-text-main uppercase">Indicadores de riesgo</h3>
+                      <p className="text-xs text-text-muted">Señales que requieren revisión</p>
+                      <ul className="space-y-1.5 text-xs font-mono text-text-main">
                         {(selectedRecord?.indicators || ['Suplantación de identidad', 'Lenguaje de urgencia', 'Reputación no concluyente']).map((ind, i) => (
-                          <li key={i} className="flex items-center gap-2 p-2 rounded-lg bg-[#000000] border border-[#222222]">
-                            <span className="text-[#FF9DAB]">•</span> {ind}
+                          <li key={i} className="flex items-center gap-2 p-2 rounded-lg bg-bg-input border border-border-card">
+                            <span className="text-alert font-bold">•</span> {ind}
                           </li>
                         ))}
                       </ul>
                     </div>
 
-                    <div className="p-4 rounded-xl bg-[#000000] border border-[#222222] space-y-1">
-                      <h4 className="text-xs font-bold text-[#D8B4FE] uppercase">Recomendaciones</h4>
-                      <p className="text-xs text-gray-300">
+                    <div className="p-4 rounded-xl bg-bg-input border border-border-card space-y-1">
+                      <h4 className="text-xs font-bold text-lavender uppercase">Recomendaciones</h4>
+                      <p className="text-xs text-text-main">
                         {selectedRecord ? selectedRecord.summary : 'Verificar mediante canales oficiales'}
                       </p>
                     </div>
@@ -859,7 +965,7 @@ export default function App() {
                     <div className="flex gap-3">
                       <button
                         onClick={() => alert('Informe exportado en formato de seguridad.')}
-                        className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition flex items-center justify-center gap-2"
+                        className="w-full py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition flex items-center justify-center gap-2"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Guardar informe</span>
@@ -873,30 +979,30 @@ export default function App() {
               {activeScreen === '12 Academia digital' && (
                 <div className="space-y-6">
                   <div>
-                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Academia digital</h1>
-                    <p className="text-xs text-gray-400">Entrenamiento ciudadano y módulos educativos</p>
+                    <h1 className="text-2xl font-bold text-text-main">Academia digital</h1>
+                    <p className="text-xs text-text-muted">Entrenamiento ciudadano y módulos educativos</p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="p-5 rounded-2xl bg-[#111111] border border-[#222222] space-y-2">
-                      <span className="text-xs font-mono text-[#D8B4FE]">MÓDULO 01</span>
-                      <h3 className="text-base font-bold text-white">Fundamentos de ciberdefensa</h3>
-                      <p className="text-xs text-gray-400">Reconociendo el Phishing en Costa Rica</p>
+                    <div className="p-5 rounded-2xl bg-bg-card border border-border-card space-y-2 shadow-sm">
+                      <span className="text-xs font-mono text-lavender font-bold">MÓDULO 01</span>
+                      <h3 className="text-base font-bold text-text-main">Fundamentos de ciberdefensa</h3>
+                      <p className="text-xs text-text-muted">Reconociendo el Phishing en Costa Rica</p>
                       <button
                         onClick={() => setActiveScreen('29 SafeCoach')}
-                        className="text-xs font-mono text-[#A855F7] hover:underline pt-2 block"
+                        className="text-xs font-mono text-primary hover:underline pt-2 block font-semibold"
                       >
                         Iniciar simulación →
                       </button>
                     </div>
 
-                    <div className="p-5 rounded-2xl bg-[#111111] border border-[#222222] space-y-2">
-                      <span className="text-xs font-mono text-[#D8B4FE]">MÓDULO 02</span>
-                      <h3 className="text-base font-bold text-white">Blindaje SINPE Móvil</h3>
-                      <p className="text-xs text-gray-400">Validación de transferencias y ventas en línea</p>
+                    <div className="p-5 rounded-2xl bg-bg-card border border-border-card space-y-2 shadow-sm">
+                      <span className="text-xs font-mono text-lavender font-bold">MÓDULO 02</span>
+                      <h3 className="text-base font-bold text-text-main">Blindaje SINPE Móvil</h3>
+                      <p className="text-xs text-text-muted">Validación de transferencias y ventas en línea</p>
                       <button
                         onClick={() => setActiveScreen('29 SafeCoach')}
-                        className="text-xs font-mono text-[#A855F7] hover:underline pt-2 block"
+                        className="text-xs font-mono text-primary hover:underline pt-2 block font-semibold"
                       >
                         Iniciar simulación →
                       </button>
@@ -905,55 +1011,55 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 17 PERFIL (RF-19: Edición y Derechos) ---------------- */}
+              {/* ---------------- 17 PERFIL (RF-19) ---------------- */}
               {activeScreen === '17 Perfil' && (
                 <div className="max-w-md mx-auto space-y-6">
                   <div>
-                    <h1 className="text-2xl font-bold text-[#F8F5FF]">Perfil</h1>
-                    <p className="text-xs text-gray-400">Gestión de usuario y preferencias de privacidad (Ley 8968)</p>
+                    <h1 className="text-2xl font-bold text-text-main">Perfil</h1>
+                    <p className="text-xs text-text-muted">Gestión de usuario y preferencias de privacidad (Ley 8968)</p>
                   </div>
 
                   {profileMsg && (
-                    <div className="p-3 rounded-xl bg-[#4EDEA3]/10 border border-[#4EDEA3]/30 text-[#4EDEA3] text-xs font-mono">
+                    <div className="p-3 rounded-xl bg-safe/10 border border-safe/30 text-safe text-xs font-mono">
                       {profileMsg}
                     </div>
                   )}
 
-                  <form onSubmit={handleUpdateProfile} className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
+                  <form onSubmit={handleUpdateProfile} className="bg-bg-card border border-border-card rounded-2xl p-6 space-y-4 shadow-sm">
                     <div>
-                      <span className="text-xs font-mono text-gray-400 block mb-1">Nombre Completo</span>
+                      <span className="text-xs font-mono text-text-muted block mb-1">Nombre Completo</span>
                       <input
                         type="text"
                         value={profileName}
                         onChange={(e) => setProfileName(e.target.value)}
-                        className="w-full bg-[#000000] border border-[#222222] rounded-xl px-4 py-2 text-xs text-[#F8F5FF] focus:outline-none focus:border-[#A855F7]"
+                        className="w-full bg-bg-input border border-border-card rounded-xl px-4 py-2 text-xs text-text-main focus:outline-none focus:border-primary"
                       />
                     </div>
                     <div>
-                      <span className="text-xs font-mono text-gray-400 block mb-1">Correo (Inmutable)</span>
-                      <p className="text-sm font-mono text-[#D8B4FE] p-2 bg-[#000000] rounded-xl border border-[#222222]">
+                      <span className="text-xs font-mono text-text-muted block mb-1">Correo (Inmutable)</span>
+                      <p className="text-sm font-mono text-lavender p-2 bg-bg-input rounded-xl border border-border-card">
                         {user?.email || 'admin@safelink.cr'}
                       </p>
                     </div>
                     <div>
-                      <span className="text-xs font-mono text-gray-400 block mb-1">Rol en SafeLink</span>
-                      <p className="text-xs font-mono text-[#4EDEA3]">
+                      <span className="text-xs font-mono text-text-muted block mb-1">Rol en SafeLink</span>
+                      <p className="text-xs font-mono text-safe font-bold">
                         {user?.role || 'ROLE_ADMIN'}
                       </p>
                     </div>
 
                     <button
                       type="submit"
-                      className="w-full py-2 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition"
+                      className="w-full py-2 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition"
                     >
                       Guardar Cambios de Perfil
                     </button>
 
-                    <div className="pt-4 border-t border-[#222222] space-y-2">
+                    <div className="pt-4 border-t border-border-card space-y-2">
                       <button
                         type="button"
                         onClick={() => setActiveScreen('20 Solicitud de baja')}
-                        className="text-xs font-mono text-[#FF9DAB] hover:underline block"
+                        className="text-xs font-mono text-alert hover:underline block"
                       >
                         Solicitar baja o eliminación de datos →
                       </button>
@@ -962,30 +1068,30 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 18 PRIVACIDAD / 19 TERMINOS / 20 SOLICITUD BAJA / 21 ESTADO BAJA (RF-23) ---------------- */}
+              {/* ---------------- 18 PRIVACIDAD / 19 TERMINOS / 20 SOLICITUD BAJA / 21 ESTADO BAJA ---------------- */}
               {['18 Política de privacidad', '19 Términos y condiciones', '20 Solicitud de baja', '21 Estado de baja'].includes(activeScreen) && (
                 <div className="max-w-2xl mx-auto space-y-6">
                   <div>
-                    <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
-                    <p className="text-xs font-mono text-[#D8B4FE]">Marco de Transparencia y Ley 8968 (Costa Rica)</p>
+                    <h1 className="text-2xl font-bold text-text-main">{activeScreen.slice(3)}</h1>
+                    <p className="text-xs font-mono text-lavender">Marco de Transparencia y Ley 8968 (Costa Rica)</p>
                   </div>
 
-                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4 text-xs leading-relaxed text-gray-300">
-                    <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl space-y-1">
-                      <h4 className="font-bold text-[#D8B4FE] font-mono">01 Finalidad del servicio</h4>
-                      <p>Orientación preventiva y educativa sobre vectores de fraude digital sin fines de monitoreo masivo.</p>
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-6 space-y-4 text-xs leading-relaxed text-text-main shadow-sm">
+                    <div className="p-3 bg-bg-input border border-border-card rounded-xl space-y-1">
+                      <h4 className="font-bold text-lavender font-mono">01 Finalidad del servicio</h4>
+                      <p className="text-text-muted">Orientación preventiva y educativa sobre vectores de fraude digital sin fines de monitoreo masivo.</p>
                     </div>
-                    <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl space-y-1">
-                      <h4 className="font-bold text-[#D8B4FE] font-mono">02 Tratamiento de datos</h4>
-                      <p>Sanitización y anonimización de PII antes de cualquier procesamiento con modelos de inteligencia artificial.</p>
+                    <div className="p-3 bg-bg-input border border-border-card rounded-xl space-y-1">
+                      <h4 className="font-bold text-lavender font-mono">02 Tratamiento de datos</h4>
+                      <p className="text-text-muted">Sanitización y anonimización de PII antes de cualquier procesamiento con modelos de inteligencia artificial.</p>
                     </div>
-                    <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl space-y-1">
-                      <h4 className="font-bold text-[#D8B4FE] font-mono">03 Derechos y responsabilidades</h4>
-                      <p>Acceso, rectificación y eliminación en cualquier momento según las directrices de la Agencia de Protección de Datos.</p>
+                    <div className="p-3 bg-bg-input border border-border-card rounded-xl space-y-1">
+                      <h4 className="font-bold text-lavender font-mono">03 Derechos y responsabilidades</h4>
+                      <p className="text-text-muted">Acceso, rectificación y eliminación en cualquier momento según las directrices de la Agencia de Protección de Datos.</p>
                     </div>
-                    <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl space-y-1">
-                      <h4 className="font-bold text-[#D8B4FE] font-mono">04 Contacto y solicitudes</h4>
-                      <p>contacto@safelink.cr • Soporte técnico institucional</p>
+                    <div className="p-3 bg-bg-input border border-border-card rounded-xl space-y-1">
+                      <h4 className="font-bold text-lavender font-mono">04 Contacto y solicitudes</h4>
+                      <p className="text-text-muted">contacto@safelink.cr • Soporte técnico institucional</p>
                     </div>
 
                     {activeScreen === '20 Solicitud de baja' && (
@@ -999,7 +1105,7 @@ export default function App() {
                             });
                             setActiveScreen('21 Estado de baja');
                           }}
-                          className="w-full py-2.5 rounded-xl bg-[#FF9DAB]/20 border border-[#FF9DAB]/40 text-[#FF9DAB] font-mono font-bold hover:bg-[#FF9DAB]/30 transition"
+                          className="w-full py-2.5 rounded-xl bg-alert/20 border border-alert/40 text-alert font-mono font-bold hover:bg-alert/30 transition"
                         >
                           Confirmar Solicitud de Baja
                         </button>
@@ -1007,7 +1113,7 @@ export default function App() {
                     )}
 
                     {activeScreen === '21 Estado de baja' && (
-                      <div className="p-4 rounded-xl bg-[#4EDEA3]/10 border border-[#4EDEA3]/30 text-[#4EDEA3] font-mono">
+                      <div className="p-4 rounded-xl bg-safe/10 border border-safe/30 text-safe font-mono font-bold">
                         ✓ Su solicitud de baja ha sido procesada con éxito en la base de datos bajo la Ley 8968.
                       </div>
                     )}
@@ -1020,17 +1126,17 @@ export default function App() {
                 <div className="space-y-6 max-w-3xl mx-auto">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h1 className="text-2xl font-bold text-[#F8F5FF]">{activeScreen.slice(3)}</h1>
-                      <p className="text-xs text-gray-400">Entrada del agente e inspección contextualizada</p>
+                      <h1 className="text-2xl font-bold text-text-main">{activeScreen.slice(3)}</h1>
+                      <p className="text-xs text-text-muted">Entrada del agente e inspección contextualizada</p>
                     </div>
-                    <span className="text-xs font-mono px-3 py-1 rounded-full bg-[#111111] border border-[#222222] text-[#4EDEA3]">
+                    <span className="text-xs font-mono px-3 py-1 rounded-full bg-bg-card border border-border-card text-safe">
                       ● ACTIVO
                     </span>
                   </div>
 
                   {/* Tarjeta de Entrada del Agente */}
-                  <div className="bg-[#111111] border border-[#222222] rounded-2xl p-6 space-y-4">
-                    <h3 className="text-xs font-mono font-bold text-gray-400 uppercase">
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
+                    <h3 className="text-xs font-mono font-bold text-text-muted uppercase">
                       {activeScreen.includes('MailGuard') ? 'Correo sospechoso' :
                         (activeScreen.includes('LinkGuard') ? 'Enlace o dominio' :
                         (activeScreen.includes('ScamGuard') ? 'Mensaje sospechoso' :
@@ -1041,11 +1147,11 @@ export default function App() {
                     </h3>
 
                     {activeScreen.includes('VisionGuard') ? (
-                      <div className="border border-dashed border-[#222222] rounded-xl p-8 text-center bg-[#000000]">
-                        <p className="text-xs font-mono text-gray-400 mb-2">Seleccionar PNG o JPG</p>
+                      <div className="border border-dashed border-border-card rounded-xl p-8 text-center bg-bg-input">
+                        <p className="text-xs font-mono text-text-muted mb-2">Seleccionar PNG o JPG</p>
                         <input
                           type="file"
-                          className="text-xs font-mono text-gray-400 file:bg-[#222222] file:border-0 file:rounded-lg file:px-3 file:py-1 file:text-xs file:text-white"
+                          className="text-xs font-mono text-text-muted file:bg-bg-elevated file:border-0 file:rounded-lg file:px-3 file:py-1 file:text-xs file:text-text-main"
                         />
                       </div>
                     ) : (
@@ -1061,14 +1167,14 @@ export default function App() {
                           (activeScreen.includes('SafeAssistant') ? '¿Cómo identifico un fraude?...' :
                           (activeScreen.includes('SafeCoach') ? 'Selecciona una situación de prueba...' : 'Patrón de amenaza...')))))
                         }
-                        className="w-full bg-[#000000] border border-[#222222] rounded-xl p-4 text-xs font-mono text-[#F8F5FF] focus:outline-none focus:border-[#A855F7] resize-none"
+                        className="w-full bg-bg-input border border-border-card rounded-xl p-4 text-xs font-mono text-text-main focus:outline-none focus:border-primary resize-none"
                       />
                     )}
 
                     <button
                       onClick={() => handleRunAgent(activeScreen.toLowerCase())}
                       disabled={agentLoading}
-                      className="w-full py-2.5 rounded-xl bg-[#A855F7] hover:bg-[#9333EA] text-xs font-bold text-white transition flex items-center justify-center gap-2"
+                      className="w-full py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition flex items-center justify-center gap-2 shadow-md"
                     >
                       {agentLoading ? (
                         <>
@@ -1082,60 +1188,60 @@ export default function App() {
                   </div>
 
                   {/* Tarjeta de Resultado con Bloqueador Activo si es Estafa */}
-                  <div className={`border rounded-2xl p-6 space-y-4 transition-all ${
+                  <div className={`border rounded-2xl p-5 sm:p-6 space-y-4 transition-all shadow-md ${
                     agentResult?.isBlocked
-                      ? 'bg-[#FF9DAB]/10 border-[#FF9DAB]/60 shadow-[0_0_25px_rgba(255,157,171,0.25)]'
-                      : 'bg-[#111111] border-[#222222]'
+                      ? 'bg-alert/10 border-alert/60 shadow-[0_0_25px_rgba(255,157,171,0.25)]'
+                      : 'bg-bg-card border-border-card'
                   }`}>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
                       <div className="flex items-center gap-2">
                         {agentResult?.isBlocked ? (
-                          <div className="flex items-center gap-2 text-[#FF9DAB]">
+                          <div className="flex items-center gap-2 text-alert">
                             <ShieldAlert className="w-5 h-5 animate-bounce" />
                             <h3 className="text-sm font-bold tracking-wide uppercase">
                               🛑 AMENAZA NEUTRALIZADA Y BLOQUEADA DIRECTAMENTE
                             </h3>
                           </div>
                         ) : (
-                          <h3 className="text-sm font-bold text-[#F8F5FF]">Resultado del análisis</h3>
+                          <h3 className="text-sm font-bold text-text-main">Resultado del análisis</h3>
                         )}
                       </div>
                       <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-full ${
                         agentResult?.isBlocked
-                          ? 'bg-[#FF9DAB] text-black'
-                          : 'bg-[#222222] text-[#4EDEA3]'
+                          ? 'bg-alert text-white'
+                          : 'bg-bg-elevated text-safe'
                       }`}>
                         {agentResult?.isBlocked ? 'ACCESO BLOQUEADO' : 'Orientación preventiva'}
                       </span>
                     </div>
 
                     {agentResult?.isBlocked && (
-                      <div className="p-3.5 bg-black/80 border border-[#FF9DAB]/40 rounded-xl space-y-1">
-                        <span className="text-xs font-mono text-[#FF9DAB] font-bold block">ESCUDO SAFELINK AI ACTIVO:</span>
-                        <p className="text-xs text-gray-200">
+                      <div className="p-3.5 bg-bg-main border border-alert/40 rounded-xl space-y-1">
+                        <span className="text-xs font-mono text-alert font-bold block">ESCUDO SAFELINK AI ACTIVO:</span>
+                        <p className="text-xs text-text-main">
                           Se detectó un patrón de estafa inminente. El contenido ha sido neutralizado de inmediato en el navegador para impedir que el usuario abra enlaces maliciosos, marque números de extorsión o comparta credenciales bancarias.
                         </p>
                       </div>
                     )}
 
                     <div className="space-y-3 pt-1">
-                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl">
-                        <span className="text-xs font-mono text-[#D8B4FE] block mb-1">Indicadores identificados:</span>
-                        <p className="text-xs text-gray-300 font-mono">
+                      <div className="p-3 bg-bg-input border border-border-card rounded-xl">
+                        <span className="text-xs font-mono text-lavender block mb-1 font-bold">Indicadores identificados:</span>
+                        <p className="text-xs text-text-main font-mono">
                           {agentResult?.indicators ? agentResult.indicators.join(' • ') : '• Suplantación de identidad • Lenguaje de urgencia artificial'}
                         </p>
                       </div>
 
-                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl">
-                        <span className="text-xs font-mono text-[#D8B4FE] block mb-1">Explicación del resultado:</span>
-                        <p className="text-xs text-gray-300">
+                      <div className="p-3 bg-bg-input border border-border-card rounded-xl">
+                        <span className="text-xs font-mono text-lavender block mb-1 font-bold">Explicación del resultado:</span>
+                        <p className="text-xs text-text-main">
                           {agentResult?.summary || 'Se detectaron palabras clave de coerción y dominios no pertenecientes a registros oficiales bancarios.'}
                         </p>
                       </div>
 
-                      <div className="p-3 bg-[#000000] border border-[#222222] rounded-xl">
-                        <span className="text-xs font-mono text-[#4EDEA3] block mb-1">Recomendaciones de seguridad:</span>
-                        <p className="text-xs text-gray-300">
+                      <div className="p-3 bg-bg-input border border-border-card rounded-xl">
+                        <span className="text-xs font-mono text-safe block mb-1 font-bold">Recomendaciones de seguridad:</span>
+                        <p className="text-xs text-text-main">
                           No responda a este mensaje ni intente acceder a los enlaces suministrados. Llame de forma autónoma a los números oficiales de su entidad financiera.
                         </p>
                       </div>
@@ -1147,13 +1253,13 @@ export default function App() {
             </main>
 
             {/* BARRA INFERIOR / FOOTER FIEL AL MOCKUP */}
-            <footer className="border-t border-[#222222] px-6 py-3 bg-[#111111] flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-gray-400">
+            <footer className="border-t border-border-card px-4 sm:px-6 py-3 bg-bg-card flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-text-muted">
               <div className="flex items-center gap-4">
-                <button onClick={() => setActiveScreen('04 Dashboard usuario')} className="hover:text-[#D8B4FE]">Inicio</button>
-                <button onClick={() => setActiveScreen('08 Centro de análisis')} className="hover:text-[#D8B4FE]">Analizar</button>
-                <button onClick={() => setActiveScreen('17 Perfil')} className="hover:text-[#D8B4FE]">Perfil</button>
+                <button onClick={() => setActiveScreen('04 Dashboard usuario')} className="hover:text-lavender">Inicio</button>
+                <button onClick={() => setActiveScreen('08 Centro de análisis')} className="hover:text-lavender">Analizar</button>
+                <button onClick={() => setActiveScreen('17 Perfil')} className="hover:text-lavender">Perfil</button>
               </div>
-              <div className="text-gray-500">
+              <div className="text-center sm:text-right">
                 Johandy Balitan / FWD Costa Rica / Prototipo estático · datos ficticios
               </div>
             </footer>

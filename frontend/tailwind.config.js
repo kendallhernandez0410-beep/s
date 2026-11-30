@@ -4,18 +4,21 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {
-        'bg-main': '#000000',
-        'bg-card': '#111111',
-        'bg-elevated': '#222222',
-        'primary': '#A855F7',
-        'lavender': '#D8B4FE',
-        'text-main': '#F8F5FF',
-        'safe': '#4EDEA3',
-        'alert': '#FF9DAB',
-        'border-card': '#222222'
+        'bg-main': 'var(--bg-main)',
+        'bg-card': 'var(--bg-card)',
+        'bg-elevated': 'var(--bg-elevated)',
+        'bg-input': 'var(--bg-input)',
+        'primary': 'var(--primary)',
+        'lavender': 'var(--lavender)',
+        'text-main': 'var(--text-main)',
+        'text-muted': 'var(--text-muted)',
+        'safe': 'var(--safe)',
+        'alert': 'var(--alert)',
+        'border-card': 'var(--border-card)'
       },
       fontFamily: {
         sans: ['Lato', 'sans-serif'],

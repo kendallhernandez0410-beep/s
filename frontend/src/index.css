@@ -7,12 +7,30 @@
 :root {
   --bg-main: #000000;
   --bg-card: #111111;
-  --bg-elevated: #222222;
+  --bg-elevated: #1a1a1a;
+  --bg-input: #000000;
+  --border-card: #222222;
   --primary: #A855F7;
   --lavender: #D8B4FE;
   --text-main: #F8F5FF;
+  --text-muted: #9ca3af;
   --safe: #4EDEA3;
   --alert: #FF9DAB;
+}
+
+/* Modo Claro: Conserva la identidad visual púrpura con fondos limpios */
+.light {
+  --bg-main: #F8F5FF;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #F1E8FD;
+  --bg-input: #FAFAFA;
+  --border-card: #E4D4F7;
+  --primary: #9333EA;
+  --lavender: #7E22CE;
+  --text-main: #181126;
+  --text-muted: #6B7280;
+  --safe: #059669;
+  --alert: #DC2626;
 }
 
 body {
@@ -20,18 +38,19 @@ body {
   color: var(--text-main);
   font-family: 'Lato', sans-serif;
   overflow-x: hidden;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-/* Scrollbar personalizado Cyber Purple */
+/* Scrollbar personalizado */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #090909;
+  background: var(--bg-main);
 }
 ::-webkit-scrollbar-thumb {
-  background: #252525;
+  background: var(--bg-elevated);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
