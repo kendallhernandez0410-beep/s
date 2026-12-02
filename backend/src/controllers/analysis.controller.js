@@ -228,6 +228,7 @@ async function scan(req, res) {
         : agentResult.recommendation,
       indicators: agentResult.findings,
       agentUsed: agentResult.displayName,
+      provider: agentResult.provider || 'Motor Heurístico CR',
       createdAt: new Date().toISOString()
     };
 

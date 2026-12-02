@@ -55,6 +55,7 @@ async function analyzeLink({ url }) {
     agent: 'linkGuard',
     displayName: 'LinkGuard AI',
     status: 'SUCCESS',
+    provider: vtResult.source,
     riskScore,
     verdict,
     findings,

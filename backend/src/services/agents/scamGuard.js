@@ -1,7 +1,9 @@
 // Agente 3: ScamGuard AI
 // Detección de patrones de estafas en WhatsApp, SMS y redes sociales en Costa Rica
+// Combina heurísticas locales + razonamiento semántico con OpenRouter API
 
 const { redactPII } = require('../../utils/piiRedactor');
+const { askOpenRouterJson } = require('../openRouterService');
 
 async function analyzeScamText({ messageText, channel = 'WHATSAPP' }) {
   const cleanText = redactPII(messageText || '');
@@ -44,6 +46,34 @@ async function analyzeScamText({ messageText, channel = 'WHATSAPP' }) {
     }
   });
 
+  // Enriquecimiento semántico con OpenRouter si está configurado en .env
+  let provider = 'Motor Heurístico CR';
+  let aiRecommendation = null;
+
+  const aiResult = await askOpenRouterJson({
+    systemPrompt: `Eres ScamGuard AI de SafeLink Costa Rica. Analizas mensajes sospechosos (WhatsApp, SMS, redes sociales) ya sanitizados de PII para detectar estafas costarricenses (SINPE falso, llamada carcelaria, suplantación bancaria BAC/BNCR/BCR, Hacienda, secuestro de WhatsApp).
+Responde SOLO en JSON válido: {"riskScore": 0-100, "findings": ["indicador 1"], "recommendation": "orientación preventiva clara sin causar pánico"}.`,
+    userPrompt: `Canal: ${channel}\nMensaje sanitizado: ${cleanText}`
+  });
+
+  if (aiResult.usedOpenRouter && aiResult.parsed) {
+    provider = `OpenRouter (${aiResult.model})`;
+    const aiScore = Number(aiResult.parsed.riskScore);
+    if (!Number.isNaN(aiScore)) {
+      riskScore = Math.max(riskScore, Math.min(100, Math.max(0, aiScore)));
+    }
+    if (Array.isArray(aiResult.parsed.findings)) {
+      aiResult.parsed.findings.forEach(f => {
+        if (typeof f === 'string' && f.trim() && !findings.includes(f.trim())) {
+          findings.push(f.trim());
+        }
+      });
+    }
+    if (typeof aiResult.parsed.recommendation === 'string' && aiResult.parsed.recommendation.trim()) {
+      aiRecommendation = aiResult.parsed.recommendation.trim();
+    }
+  }
+
   riskScore = Math.min(100, riskScore);
   const verdict = riskScore > 60 ? 'ALTO_RIESGO' : (riskScore > 20 ? 'POSIBLE_RIESGO' : 'SEGURO');
 
@@ -51,12 +81,13 @@ async function analyzeScamText({ messageText, channel = 'WHATSAPP' }) {
     agent: 'scamGuard',
     displayName: 'ScamGuard AI',
     status: 'SUCCESS',
+    provider,
     riskScore,
     verdict,
     findings,
-    recommendation: riskScore > 20
+    recommendation: aiRecommendation || (riskScore > 20
       ? 'Orientación preventiva: desconfíe de la autenticidad del mensaje. No entregue códigos, no realice transferencias y verifique llamando al número guardado previamente de su contacto.'
-      : 'El mensaje analizado no muestra los vectores comunes de manipulación social identificados en el país.',
+      : 'El mensaje analizado no muestra los vectores comunes de manipulación social identificados en el país.'),
     channel
   };
 }

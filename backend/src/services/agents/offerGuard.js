@@ -1,7 +1,9 @@
 // Agente 5: OfferGuard AI
 // Evaluación de ofertas de empleo falsas y esquemas piramidales dirigidos a Costa Rica
+// Combina reglas laborales CR + análisis semántico vía OpenRouter API
 
 const { redactPII } = require('../../utils/piiRedactor');
+const { askOpenRouterJson } = require('../openRouterService');
 
 async function analyzeJobOffer({ offerText, companyName }) {
   const cleanText = redactPII(offerText || '');
@@ -39,6 +41,34 @@ async function analyzeJobOffer({ offerText, companyName }) {
     }
   });
 
+  // Análisis semántico vía OpenRouter si OPENROUTER_API_KEY está configurada
+  let provider = 'Motor Heurístico CR';
+  let aiRecommendation = null;
+
+  const aiResult = await askOpenRouterJson({
+    systemPrompt: `Eres OfferGuard AI de SafeLink Costa Rica. Evalúas ofertas laborales o comerciales para detectar fraudes (click-farms, esquemas piramidales, solicitud de depósitos previos).
+Responde SOLO en JSON válido: {"riskScore": 0-100, "findings": ["indicio 1"], "recommendation": "orientación preventiva clara"}.`,
+    userPrompt: `Empresa mencionada: ${companyName || 'No indicada'}\nOferta sanitizada: ${cleanText}`
+  });
+
+  if (aiResult.usedOpenRouter && aiResult.parsed) {
+    provider = `OpenRouter (${aiResult.model})`;
+    const aiScore = Number(aiResult.parsed.riskScore);
+    if (!Number.isNaN(aiScore)) {
+      riskScore = Math.max(riskScore, Math.min(100, Math.max(0, aiScore)));
+    }
+    if (Array.isArray(aiResult.parsed.findings)) {
+      aiResult.parsed.findings.forEach(f => {
+        if (typeof f === 'string' && f.trim() && !findings.includes(f.trim())) {
+          findings.push(f.trim());
+        }
+      });
+    }
+    if (typeof aiResult.parsed.recommendation === 'string' && aiResult.parsed.recommendation.trim()) {
+      aiRecommendation = aiResult.parsed.recommendation.trim();
+    }
+  }
+
   riskScore = Math.min(100, riskScore);
   const verdict = riskScore > 60 ? 'ALTO_RIESGO' : (riskScore > 25 ? 'POSIBLE_RIESGO' : 'SEGURO');
 
@@ -46,12 +76,13 @@ async function analyzeJobOffer({ offerText, companyName }) {
     agent: 'offerGuard',
     displayName: 'OfferGuard AI',
     status: 'SUCCESS',
+    provider,
     riskScore,
     verdict,
     findings,
-    recommendation: riskScore > 25
+    recommendation: aiRecommendation || (riskScore > 25
       ? 'Orientación preventiva: ninguna empresa legítima en Costa Rica le solicitará dinero para exámenes o uniforme para poder contratarle. Verifique que la empresa esté registrada en la CCSS.'
-      : 'La propuesta laboral no presenta indicios evidentes de fraude, sin embargo verifique siempre el contrato laboral por escrito.',
+      : 'La propuesta laboral no presenta indicios evidentes de fraude, sin embargo verifique siempre el contrato laboral por escrito.'),
     companyEvaluated: companyName || 'No indicada'
   };
 }

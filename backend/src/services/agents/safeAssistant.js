@@ -1,12 +1,41 @@
 // Agente 6: SafeAssistant Chat
 // Asistente de orientación preventiva ciudadana 24/7 en lenguaje claro y cercano para Costa Rica
+// Potenciado con OpenRouter API + respaldo heurístico local sin dependencia obligatoria
 
 const { redactPII } = require('../../utils/piiRedactor');
+const { askOpenRouterJson } = require('../openRouterService');
 
 async function handleChat({ message, conversationHistory = [] }) {
   const cleanMessage = redactPII(message || '');
   const lower = cleanMessage.toLowerCase();
 
+  // Intentar respuesta conversacional real vía OpenRouter si OPENROUTER_API_KEY está configurada
+  const aiResponse = await askOpenRouterJson({
+    systemPrompt: `Eres SafeAssistant, el asistente preventivo ciudadano de SafeLink AI en Costa Rica ("Antes de confiar, verifica").
+Reglas estrictas:
+- Responde en español de Costa Rica claro, cercano, objetivo y preventivo (sin causar pánico ni dar garantías jurídicas absolutas).
+- Conoces el contexto de estafas locales: SINPE Móvil, BAC Credomatic, BNCR, BCR, Banco Popular, Ministerio de Hacienda (ATV), llamadas carcelarias, OIJ (800-8000-645).
+- Devuelve exactamente JSON con esta forma: {"reply": "texto de respuesta clara", "guidanceTips": ["consejo 1", "consejo 2"]}.`,
+    userPrompt: cleanMessage,
+    temperature: 0.3
+  });
+
+  if (aiResponse.usedOpenRouter && aiResponse.parsed?.reply) {
+    return {
+      agent: 'safeAssistant',
+      displayName: 'SafeAssistant Chat',
+      status: 'SUCCESS',
+      provider: `OpenRouter (${aiResponse.model})`,
+      reply: aiResponse.parsed.reply,
+      guidanceTips: Array.isArray(aiResponse.parsed.guidanceTips)
+        ? aiResponse.parsed.guidanceTips
+        : ['Verifique siempre en canales oficiales.', 'Nunca comparta códigos token u OTP.'],
+      tone: 'Preventivo, claro y cercano',
+      timestamp: new Date().toISOString()
+    };
+  }
+
+  // Fallback heurístico local (cuando no hay OPENROUTER_API_KEY o sin conexión)
   let response = '';
   const guidanceTips = [];
 
@@ -31,6 +60,7 @@ async function handleChat({ message, conversationHistory = [] }) {
     agent: 'safeAssistant',
     displayName: 'SafeAssistant Chat',
     status: 'SUCCESS',
+    provider: 'Motor Preventivo Local CR',
     reply: response,
     guidanceTips,
     tone: 'Preventivo, claro y cercano',

@@ -1,7 +1,9 @@
 // Agente 1: MailGuard AI
 // Inspección de cabeceras, remitentes falsificados y lenguaje de urgencia en correos corporativos y bancarios
+// Combina reglas SPF/DKIM/Typosquatting CR + análisis semántico vía OpenRouter API
 
 const { redactPII } = require('../../utils/piiRedactor');
+const { askOpenRouterJson } = require('../openRouterService');
 
 async function analyzeMail({ from, subject, body, headers }) {
   const cleanBody = redactPII(body || '');
@@ -46,7 +48,35 @@ async function analyzeMail({ from, subject, body, headers }) {
     }
   });
 
-  // 3. Veredicto normalizado
+  // 3. Análisis complementario con OpenRouter si OPENROUTER_API_KEY está activa
+  let provider = 'Motor Heurístico CR';
+  let aiRecommendation = null;
+
+  const aiResult = await askOpenRouterJson({
+    systemPrompt: `Eres MailGuard AI de SafeLink Costa Rica. Analizas correos electrónicos sospechosos (ya sanitizados de PII) para detectar phishing bancario, suplantación de Hacienda CR o ingeniería social.
+Responde SOLO en JSON válido: {"riskScore": 0-100, "findings": ["hallazgo 1"], "recommendation": "recomendación preventiva clara"}.`,
+    userPrompt: `Remitente: ${cleanFrom || 'No especificado'}\nAsunto: ${cleanSubject}\nContenido: ${cleanBody}`
+  });
+
+  if (aiResult.usedOpenRouter && aiResult.parsed) {
+    provider = `OpenRouter (${aiResult.model})`;
+    const aiScore = Number(aiResult.parsed.riskScore);
+    if (!Number.isNaN(aiScore)) {
+      riskScore = Math.max(riskScore, Math.min(100, Math.max(0, aiScore)));
+    }
+    if (Array.isArray(aiResult.parsed.findings)) {
+      aiResult.parsed.findings.forEach(f => {
+        if (typeof f === 'string' && f.trim() && !findings.includes(f.trim())) {
+          findings.push(f.trim());
+        }
+      });
+    }
+    if (typeof aiResult.parsed.recommendation === 'string' && aiResult.parsed.recommendation.trim()) {
+      aiRecommendation = aiResult.parsed.recommendation.trim();
+    }
+  }
+
+  // 4. Veredicto normalizado
   riskScore = Math.min(100, riskScore);
   const verdict = riskScore > 65 ? 'ALTO_RIESGO' : (riskScore > 25 ? 'POSIBLE_RIESGO' : 'SEGURO');
 
@@ -54,12 +84,13 @@ async function analyzeMail({ from, subject, body, headers }) {
     agent: 'mailGuard',
     displayName: 'MailGuard AI',
     status: 'SUCCESS',
+    provider,
     riskScore,
     verdict,
     findings,
-    recommendation: riskScore > 25
+    recommendation: aiRecommendation || (riskScore > 25
       ? 'Orientación preventiva: no responda a este correo ni acceda a los enlaces suministrados. Llame directamente a los números de servicio al cliente que aparecen al reverso de su tarjeta bancaria.'
-      : 'No se detectaron patrones típicos de suplantación en este mensaje. Mantenga las buenas prácticas de navegación.',
+      : 'No se detectaron patrones típicos de suplantación en este mensaje. Mantenga las buenas prácticas de navegación.'),
     crContextApplied: true
   };
 }
