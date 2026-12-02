@@ -567,13 +567,16 @@ export default function App() {
     }
   };
 
+  const isMobilePreview = previewMode === 'MOBILE';
+  const isAuthScreen = ['01 Login', '02 Registro', '03 Recuperación'].includes(activeScreen);
+
   // Determinación de clases de contenedor según el modo seleccionado
   const containerClasses = () => {
-    if (previewMode === 'MOBILE') {
-      return 'max-w-[420px] min-h-[720px] flex-col border border-border-card rounded-3xl shadow-2xl';
+    if (isMobilePreview) {
+      return 'max-w-[395px] h-[80vh] min-h-[620px] max-h-[820px] relative flex-col border-2 border-primary/40 rounded-[2rem] shadow-2xl mobile-preview';
     }
     if (previewMode === 'DESKTOP') {
-      return 'max-w-[1240px] min-h-[780px] border border-border-card rounded-2xl shadow-2xl';
+      return 'max-w-[1240px] min-h-[780px] flex-row border border-border-card rounded-2xl shadow-2xl';
     }
     // RESPONSIVE: se adapta al 100% en teléfonos, tablets y monitores
     return 'w-full max-w-7xl min-h-[85vh] border border-border-card rounded-2xl shadow-xl flex-col md:flex-row';
@@ -768,18 +771,18 @@ export default function App() {
             </aside>
           )}
 
-          {/* MENU DRAWER MÓVIL (Para dispositivos móviles en modo responsive) */}
+          {/* MENU DRAWER MÓVIL (Funciona tanto en teléfonos reales como en el simulador Móvil) */}
           {mobileMenuOpen && (
-            <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm md:hidden flex">
-              <div className="w-72 bg-bg-card border-r border-border-card p-5 flex flex-col justify-between h-full shadow-2xl animate-in slide-in-from-left duration-200">
-                <div className="space-y-6">
+            <div className={`${isMobilePreview ? 'absolute inset-0' : 'fixed inset-0 md:hidden'} z-50 bg-black/60 backdrop-blur-sm flex`}>
+              <div className="w-72 max-w-[82%] bg-bg-card border-r border-border-card p-5 flex flex-col justify-between h-full shadow-2xl overflow-y-auto">
+                <div className="space-y-5">
                   <div className="flex items-center justify-between pb-3 border-b border-border-card">
                     <div className="flex items-center gap-2">
-                      <ShieldCheck className="w-6 h-6 text-lavender" />
-                      <span className="font-bold text-base text-text-main">SafeLink AI</span>
+                      <ShieldCheck className="w-5 h-5 text-lavender" />
+                      <span className="font-bold text-sm text-text-main">SafeLink AI</span>
                     </div>
-                    <button onClick={() => setMobileMenuOpen(false)} className="p-1 rounded-lg text-text-muted">
-                      <X className="w-5 h-5" />
+                    <button onClick={() => setMobileMenuOpen(false)} className="p-1.5 rounded-lg bg-bg-elevated text-text-muted hover:text-text-main">
+                      <X className="w-4 h-4" />
                     </button>
                   </div>
 
@@ -792,14 +795,41 @@ export default function App() {
                           setMobileMenuOpen(false);
                         }}
                         className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium ${
-                          activeScreen === item.id ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted'
+                          activeScreen === item.id ? 'bg-bg-elevated text-lavender font-bold border border-primary/30' : 'text-text-muted hover:text-text-main'
                         }`}
                       >
-                        <item.icon className="w-4 h-4" />
+                        <item.icon className="w-4 h-4 shrink-0" />
                         <span>{item.label}</span>
                       </button>
                     ))}
                   </nav>
+
+                  <div className="pt-2 border-t border-border-card">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted block mb-2 px-2">
+                      DASHBOARDS & ROLES
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { label: '• Usuario', screen: '04 Dashboard usuario' },
+                        { label: '• Analista', screen: '05 Dashboard analista' },
+                        { label: '• Admin', screen: '06 Dashboard administrador' },
+                        { label: '• Auditor', screen: '07 Dashboard auditor' }
+                      ].map((roleBtn) => (
+                        <button
+                          key={roleBtn.screen}
+                          onClick={() => {
+                            setActiveScreen(roleBtn.screen);
+                            setMobileMenuOpen(false);
+                          }}
+                          className={`p-2 rounded-lg text-[11px] font-mono text-left ${
+                            activeScreen === roleBtn.screen ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted'
+                          }`}
+                        >
+                          {roleBtn.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
                 <button
@@ -808,35 +838,40 @@ export default function App() {
                     setActiveScreen('01 Login');
                     setMobileMenuOpen(false);
                   }}
-                  className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-bg-main border border-border-card text-xs text-alert"
+                  className="mt-4 w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-bg-main border border-border-card text-xs text-alert"
                 >
                   <LogOut className="w-4 h-4" />
                   Cerrar sesión
                 </button>
               </div>
+              <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
             </div>
           )}
 
           {/* CONTENIDO CENTRAL */}
-          <div className="flex-1 flex flex-col bg-bg-main overflow-hidden">
+          <div className="flex-1 flex flex-col bg-bg-main overflow-hidden min-h-0">
             {/* Header de Vista */}
-            <div className="p-4 border-b border-border-card flex items-center justify-between bg-bg-card/60">
-              <div className="flex items-center gap-2">
-                {/* Botón Hamburguesa en Móvil */}
-                <button
-                  onClick={() => setMobileMenuOpen(true)}
-                  className="p-1.5 rounded-lg border border-border-card bg-bg-elevated text-text-main md:hidden"
-                  title="Abrir Menú"
-                >
-                  <Menu className="w-4 h-4" />
-                </button>
-                <ShieldCheck className="w-5 h-5 text-lavender hidden sm:inline" />
-                <span className="font-bold text-sm tracking-tight text-text-main">SafeLink AI</span>
+            <div className={`${isMobilePreview ? 'px-3.5 py-3' : 'p-4'} border-b border-border-card flex items-center justify-between gap-2 bg-bg-card/80 shrink-0`}>
+              <div className="flex items-center gap-2 min-w-0">
+                {/* Botón Hamburguesa en Móvil real Y en simulador Móvil */}
+                {!isAuthScreen && (
+                  <button
+                    onClick={() => setMobileMenuOpen(true)}
+                    className={`p-1.5 rounded-lg border border-border-card bg-bg-elevated text-text-main hover:border-primary transition ${
+                      isMobilePreview ? 'inline-flex' : 'inline-flex md:hidden'
+                    }`}
+                    title="Abrir Menú"
+                  >
+                    <Menu className="w-4 h-4" />
+                  </button>
+                )}
+                <ShieldCheck className="w-4 h-4 text-lavender shrink-0" />
+                <span className="font-bold text-sm tracking-tight text-text-main truncate">SafeLink AI</span>
               </div>
-              <div className="flex items-center gap-2 text-xs font-mono text-text-muted">
+              <div className="flex items-center gap-2 text-[11px] font-mono text-text-muted shrink-0">
                 {user ? (
-                  <span className="text-text-muted truncate max-w-[180px] sm:max-w-none">
-                    {user.fullName} (<strong className="text-lavender">{user.role}</strong>)
+                  <span className={`text-text-muted truncate ${isMobilePreview ? 'max-w-[140px]' : 'max-w-[150px] sm:max-w-none'}`}>
+                    {isMobilePreview ? user.fullName.split(' ')[0] : user.fullName} (<strong className="text-lavender">{user.role.replace('ROLE_', '')}</strong>)
                   </span>
                 ) : (
                   <span className="text-safe">● ACTIVO</span>
@@ -2312,14 +2347,42 @@ export default function App() {
 
             </main>
 
-            {/* BARRA INFERIOR / FOOTER OFICIAL SAFELINK AI */}
-            <footer className="border-t border-border-card px-4 sm:px-6 py-3 bg-bg-card flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-text-muted">
+            {/* BARRA DE NAVEGACIÓN INFERIOR MÓVIL (Estilo App Nativa) */}
+            {!isAuthScreen && (
+              <nav className={`${isMobilePreview ? 'grid' : 'grid md:hidden'} grid-cols-5 border-t border-border-card bg-bg-card px-1 py-2 shrink-0`}>
+                {[
+                  { id: '04 Dashboard usuario', label: 'Inicio', icon: Activity },
+                  { id: '08 Centro de análisis', label: 'Analizar', icon: Search },
+                  { id: '23 MailGuard', label: 'Agentes', icon: Bot },
+                  { id: '11 Centro de amenazas', label: 'Alertas', icon: ShieldAlert },
+                  { id: '17 Perfil', label: 'Cuenta', icon: UserCheck }
+                ].map((tab) => {
+                  const TabIcon = tab.icon;
+                  const active = activeScreen === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveScreen(tab.id)}
+                      className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-mono transition ${
+                        active ? 'text-lavender font-bold bg-bg-elevated' : 'text-text-muted hover:text-text-main'
+                      }`}
+                    >
+                      <TabIcon className="w-4 h-4" />
+                      <span className="truncate">{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
+
+            {/* BARRA INFERIOR / FOOTER ESCRITORIO SAFELINK AI */}
+            <footer className={`${isMobilePreview ? 'hidden' : 'hidden md:flex'} border-t border-border-card px-6 py-3 bg-bg-card items-center justify-between gap-2 text-[11px] font-mono text-text-muted shrink-0`}>
               <div className="flex items-center gap-4">
                 <button onClick={() => setActiveScreen('04 Dashboard usuario')} className="hover:text-lavender">Inicio</button>
                 <button onClick={() => setActiveScreen('08 Centro de análisis')} className="hover:text-lavender">Analizar</button>
                 <button onClick={() => setActiveScreen('17 Perfil')} className="hover:text-lavender">Perfil</button>
               </div>
-              <div className="text-center sm:text-right">
+              <div className="text-right">
                 SafeLink AI · Prevención de Fraudes Digitales · Costa Rica
               </div>
             </footer>
