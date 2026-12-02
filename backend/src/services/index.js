@@ -23,7 +23,7 @@ const { analyzeJobOffer } = require('./agents/offerGuard');
 const { handleChat } = require('./agents/safeAssistant');
 
 // 7. SafeCoach - Micro-cápsulas de aprendizaje y evaluación lúdica
-const { generateMicroQuiz, evaluateQuizAnswer } = require('./agents/safeCoach');
+const { getSimulationScenario } = require('./agents/safeCoach');
 
 // 8. ThreatIntel - Inteligencia de amenazas y monitoreo IoC Costa Rica
 const { getThreatOverview } = require('./agents/threatIntel');
@@ -40,7 +40,7 @@ module.exports = {
     visionGuard: { analyzeReceipt },
     offerGuard: { analyzeJobOffer },
     safeAssistant: { handleChat },
-    safeCoach: { generateMicroQuiz, evaluateQuizAnswer },
+    safeCoach: { getSimulationScenario },
     threatIntel: { getThreatOverview }
   },
   // Servicios de APIs Externas

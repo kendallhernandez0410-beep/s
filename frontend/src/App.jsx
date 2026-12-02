@@ -40,21 +40,68 @@ export default function App() {
   const [profileName, setProfileName] = useState(user?.fullName || 'Carlos Solano (Admin)');
   const [profileMsg, setProfileMsg] = useState('');
 
-  // Historial Real (RF-14)
+  // Historial Real (RF-14) + Búsqueda y Filtros
   const [historyList, setHistoryList] = useState([]);
   const [selectedRecord, setSelectedRecord] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('TODOS');
 
-  // Dashboards Métricas (RF-05)
+  // Dashboards Métricas y Actividad Semanal Real (RF-05)
   const [dashboardMetrics, setDashboardMetrics] = useState([
-    { label: 'Análisis', value: 128 },
-    { label: 'Alertas', value: 34 },
-    { label: 'Sin alertas', value: 86 }
+    { label: 'Análisis', value: 0 },
+    { label: 'Alertas', value: 0 },
+    { label: 'Sin alertas', value: 0 }
   ]);
+  const [weeklyActivity, setWeeklyActivity] = useState([]);
 
-  // Agentes
+  // Agentes (Escáner + VisionGuard archivo real)
   const [agentInput, setAgentInput] = useState('');
+  const [receiptFile, setReceiptFile] = useState(null);
   const [agentLoading, setAgentLoading] = useState(false);
   const [agentResult, setAgentResult] = useState(null);
+
+  // Agente 6: SafeAssistant Chat interactivo
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatMessages, setChatMessages] = useState([
+    {
+      sender: 'bot',
+      text: 'Hola, soy SafeAssistant. Puedo orientarte sobre estafas en SINPE Móvil, SMS falsos del Ministerio de Hacienda, suplantación bancaria o llamadas carcelarias en Costa Rica. ¿Qué deseas verificar hoy?',
+      tips: ['Nunca compartas códigos token u OTP', 'Verifica siempre en tu aplicación bancaria oficial']
+    }
+  ]);
+
+  // Agente 7: SafeCoach Simulador interactivo
+  const [coachCategory, setCoachCategory] = useState('SINPE_MOVIL');
+  const [coachScenario, setCoachScenario] = useState(null);
+  const [coachSelectedOption, setCoachSelectedOption] = useState(null);
+
+  // Agente 8: ThreatIntel CR + Centro de Amenazas
+  const [threatOverview, setThreatOverview] = useState(null);
+
+  // Reportes Ciudadanos (Pantalla 13)
+  const [reportsList, setReportsList] = useState([]);
+  const [reportForm, setReportForm] = useState({
+    incidentType: 'Falso Comprobante SINPE',
+    suspectEntity: '',
+    scamEvidence: '',
+    lossAmountCrc: ''
+  });
+  const [reportMsg, setReportMsg] = useState('');
+
+  // Academia Digital (Pantalla 12)
+  const [academyModules, setAcademyModules] = useState([]);
+
+  // Administración (14), RAG (15), Gobernanza (16), Bajas Ley 8968 (22)
+  const [agentsStatus, setAgentsStatus] = useState([]);
+  const [adminUsers, setAdminUsers] = useState([]);
+  const [adminError, setAdminError] = useState('');
+  const [ragDocs, setRagDocs] = useState([]);
+  const [govPolicies, setGovPolicies] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [govError, setGovError] = useState('');
+  const [deletionRequests, setDeletionRequests] = useState([]);
+  const [deletionError, setDeletionError] = useState('');
 
   // APIs Externas Oficiales de Costa Rica (Hacienda & BCCR)
   const [haciendaCedula, setHaciendaCedula] = useState('3101012019');
@@ -86,7 +133,7 @@ export default function App() {
     '28 SafeAssistant', '29 SafeCoach', '30 ThreatIntel', '31 Reputación externa'
   ];
 
-  // Cargar métricas dinámicas al cambiar de dashboard
+  // Cargar métricas dinámicas y actividad semanal real desde MySQL
   useEffect(() => {
     let roleQuery = 'ROLE_USER';
     if (activeScreen.includes('analista')) roleQuery = 'ROLE_SECURITY_ANALYST';
@@ -97,22 +144,98 @@ export default function App() {
       .then(res => res.json())
       .then(d => {
         if (d.success && d.metrics) setDashboardMetrics(d.metrics);
+        if (d.success && Array.isArray(d.weeklyActivity)) setWeeklyActivity(d.weeklyActivity);
       })
       .catch(() => {});
   }, [activeScreen]);
 
-  // Cargar historial real desde MySQL (RF-14)
+  // Cargar datos reales de MySQL según la pantalla activa
   useEffect(() => {
+    const token = localStorage.getItem('safelink_token');
+    const authHeaders = token ? { 'Authorization': `Bearer ${token}` } : {};
+
     if (activeScreen === '09 Historial' || activeScreen.includes('Dashboard')) {
       fetch('/api/analysis/history')
         .then(res => res.json())
-        .then(d => {
-          if (d.success && d.data) setHistoryList(d.data);
-        })
+        .then(d => { if (d.success && d.data) setHistoryList(d.data); })
         .catch(() => {});
     }
 
-    // Consulta automática de API BCCR al entrar a Reputación Externa
+    if (activeScreen === '11 Centro de amenazas' || activeScreen === '30 ThreatIntel') {
+      fetch('/api/agents/threat-intel/overview')
+        .then(res => res.json())
+        .then(d => { if (d.success && d.data) setThreatOverview(d.data); })
+        .catch(() => {});
+    }
+
+    if (activeScreen === '12 Academia digital') {
+      fetch('/api/academy/modules')
+        .then(res => res.json())
+        .then(d => { if (d.success && d.data) setAcademyModules(d.data); })
+        .catch(() => {});
+    }
+
+    if (activeScreen === '13 Reportes') {
+      fetch('/api/reports')
+        .then(res => res.json())
+        .then(d => { if (d.success && d.data) setReportsList(d.data); })
+        .catch(() => {});
+    }
+
+    if (activeScreen === '14 Administración') {
+      setAdminError('');
+      fetch('/api/agents/status')
+        .then(res => res.json())
+        .then(d => { if (d.success && d.data) setAgentsStatus(d.data); })
+        .catch(() => {});
+
+      fetch('/api/governance/users', { headers: authHeaders })
+        .then(res => res.json())
+        .then(d => {
+          if (d.success && d.data) setAdminUsers(d.data);
+          else setAdminError(d.message || 'Inicie sesión como Administrador para ver el directorio de usuarios.');
+        })
+        .catch(() => setAdminError('Error al conectar con el servicio de administración.'));
+    }
+
+    if (activeScreen === '15 Documentos RAG') {
+      fetch('/api/governance/rag-documents')
+        .then(res => res.json())
+        .then(d => { if (d.success && d.data) setRagDocs(d.data); })
+        .catch(() => {});
+    }
+
+    if (activeScreen === '16 Gobernanza y bitácoras') {
+      setGovError('');
+      fetch('/api/governance/policies')
+        .then(res => res.json())
+        .then(d => { if (d.success && d.data) setGovPolicies(d.data); })
+        .catch(() => {});
+
+      fetch('/api/governance/audit-logs', { headers: authHeaders })
+        .then(res => res.json())
+        .then(d => {
+          if (d.success && d.data) setAuditLogs(d.data);
+          else setGovError(d.message || 'Inicie sesión con rol AUDITOR o ADMIN para ver la bitácora inmutable.');
+        })
+        .catch(() => setGovError('Error al consultar bitácora de auditoría.'));
+    }
+
+    if (activeScreen === '22 Gestión de bajas') {
+      setDeletionError('');
+      fetch('/api/governance/data-deletion-requests', { headers: authHeaders })
+        .then(res => res.json())
+        .then(d => {
+          if (d.success && d.data) setDeletionRequests(d.data);
+          else setDeletionError(d.message || 'Inicie sesión como ADMIN o AUDITOR para revisar las bajas Ley 8968.');
+        })
+        .catch(() => setDeletionError('Error al consultar solicitudes de baja.'));
+    }
+
+    if (activeScreen === '29 SafeCoach') {
+      loadCoachScenario(coachCategory);
+    }
+
     if (activeScreen === '31 Reputación externa' && !bccrData) {
       fetch('/api/external/bccr-exchange-rate')
         .then(res => res.json())
@@ -120,6 +243,145 @@ export default function App() {
         .catch(() => {});
     }
   }, [activeScreen]);
+
+  const loadCoachScenario = async (category) => {
+    setCoachCategory(category);
+    setCoachSelectedOption(null);
+    try {
+      const res = await fetch(`/api/agents/coach/simulation?category=${category}`);
+      const d = await res.json();
+      if (d.success && d.data) setCoachScenario(d.data);
+    } catch {}
+  };
+
+  const handleSendChat = async (e) => {
+    if (e) e.preventDefault();
+    const trimmed = chatInput.trim();
+    if (!trimmed) return;
+
+    const userMsg = { sender: 'user', text: trimmed };
+    setChatMessages(prev => [...prev, userMsg]);
+    setChatInput('');
+    setChatLoading(true);
+
+    try {
+      const res = await fetch('/api/agents/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: trimmed, conversationHistory: chatMessages })
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        setChatMessages(prev => [
+          ...prev,
+          { sender: 'bot', text: data.data.reply, tips: data.data.guidanceTips || [] }
+        ]);
+      }
+    } catch {
+      setChatMessages(prev => [
+        ...prev,
+        { sender: 'bot', text: 'No se pudo conectar con SafeAssistant en este momento.', tips: [] }
+      ]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  const handleCreateReport = async (e) => {
+    e.preventDefault();
+    setReportMsg('');
+    const token = localStorage.getItem('safelink_token');
+    try {
+      const res = await fetch('/api/reports', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify(reportForm)
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        setReportsList(prev => [data.data, ...prev]);
+        setReportForm({ incidentType: 'Falso Comprobante SINPE', suspectEntity: '', scamEvidence: '', lossAmountCrc: '' });
+        setReportMsg('Reporte guardado en MySQL exitosamente.');
+      } else {
+        setReportMsg(data.message || 'Revise los datos del reporte.');
+      }
+    } catch {
+      setReportMsg('Error al conectar con el backend.');
+    }
+  };
+
+  const handleUpdateReportStatus = async (reportId, newStatus) => {
+    const token = localStorage.getItem('safelink_token');
+    try {
+      const res = await fetch(`/api/reports/${reportId}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setReportsList(prev => prev.map(r => (r.id === reportId ? { ...r, status: newStatus } : r)));
+        setReportMsg(`Estado del reporte #${reportId} actualizado a ${newStatus}.`);
+      } else {
+        setReportMsg(data.message || 'Solo analistas o administradores pueden cambiar estados.');
+      }
+    } catch {
+      setReportMsg('Error al actualizar estado.');
+    }
+  };
+
+  // Descarga real del informe preventivo en archivo .txt
+  const handleExportReport = (record) => {
+    const r = record || {
+      id: 'ANL-DEMO',
+      targetType: 'URL',
+      verdict: 'ALTO_RIESGO',
+      riskScore: 88,
+      redactedInput: 'dominio-ejemplo.invalid',
+      indicators: ['Suplantación de identidad', 'Lenguaje de urgencia'],
+      summary: 'Verificar mediante canales oficiales',
+      createdAt: new Date().toISOString()
+    };
+
+    const content = [
+      '======================================================',
+      '  SAFELINK AI - INFORME PREVENTIVO DE CIBERSEGURIDAD  ',
+      '  Costa Rica · Antes de confiar, verifica             ',
+      '======================================================',
+      `ID de Análisis: ${r.id || 'N/A'}`,
+      `Fecha: ${new Date(r.createdAt || Date.now()).toLocaleString('es-CR')}`,
+      `Tipo de Vector: ${r.targetType || 'GENERAL'}`,
+      `Veredicto Preventivo: ${r.verdict}`,
+      `Índice de Riesgo: ${r.riskScore} / 100`,
+      '',
+      '--- Evidencia Sanitizada (Ley 8968) ---',
+      r.redactedInput || '',
+      '',
+      '--- Indicadores Detectados ---',
+      ...(r.indicators || []).map((ind, idx) => `${idx + 1}. ${ind}`),
+      '',
+      '--- Recomendación Preventiva ---',
+      r.summary || 'Verifique siempre en canales oficiales.',
+      '',
+      'Nota: Informe orientativo preventivo. No constituye dictamen judicial.'
+    ].join('\n');
+
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `SafeLink-Informe-${r.id || 'preventivo'}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   // Consulta en tiempo real de Ministerio de Hacienda
   const handleQueryHacienda = async (e) => {
@@ -241,37 +503,60 @@ export default function App() {
     }
   };
 
-  // Ejecución real de agente (RF-06 a RF-13)
+  // Ejecución real de agente (RF-06 a RF-13) incluyendo VisionGuard con FormData
   const handleRunAgent = async (codeName) => {
     setAgentLoading(true);
     setAgentResult(null);
-
-    let type = 'TEXT_MESSAGE';
-    if (codeName.includes('mail')) type = 'EMAIL';
-    else if (codeName.includes('link')) type = 'URL';
-    else if (codeName.includes('offer')) type = 'JOB_OFFER';
-    else if (codeName.includes('vision')) type = 'IMAGE_RECEIPT';
+    const token = localStorage.getItem('safelink_token');
 
     try {
-      const res = await fetch('/api/analysis/scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type,
-          content: agentInput || 'Ejemplo de verificación preventiva para Costa Rica',
-          channel: 'WEB'
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setAgentResult(data.data);
+      if (codeName.includes('vision')) {
+        const formData = new FormData();
+        if (receiptFile) {
+          formData.append('receipt', receiptFile);
+        }
+        if (agentInput.trim()) {
+          formData.append('simulatedText', agentInput.trim());
+        }
+
+        const res = await fetch('/api/analysis/scan-receipt', {
+          method: 'POST',
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+          body: formData
+        });
+        const data = await res.json();
+        if (data.success) {
+          setAgentResult(data.data);
+        }
+      } else {
+        let type = 'TEXT_MESSAGE';
+        if (codeName.includes('mail')) type = 'EMAIL';
+        else if (codeName.includes('link')) type = 'URL';
+        else if (codeName.includes('offer')) type = 'JOB_OFFER';
+
+        const res = await fetch('/api/analysis/scan', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({
+            type,
+            content: agentInput || 'Ejemplo de verificación preventiva para Costa Rica',
+            channel: 'WEB'
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          setAgentResult(data.data);
+        }
       }
     } catch (e) {
       setAgentResult({
         verdict: 'POSIBLE_RIESGO',
         riskScore: 78,
-        summary: 'Orientación preventiva: señales que requieren revisión. Verifique con canales oficiales.',
-        indicators: ['Suplantación de identidad', 'Lenguaje de urgencia', 'Reputación no concluyente']
+        summary: 'No se pudo contactar al backend. Verifique que el servidor Express esté ejecutándose en el puerto 5000.',
+        indicators: ['Sin conexión con el servidor de análisis']
       });
     } finally {
       setAgentLoading(false);
@@ -775,30 +1060,31 @@ export default function App() {
                     ))}
                   </div>
 
-                  {/* Actividad semanal */}
+                  {/* Actividad semanal conectada en vivo a MySQL */}
                   <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
-                    <div className="flex justify-between items-center">
+                    <div className="flex justify-between items-center flex-wrap gap-2">
                       <h3 className="text-sm font-bold text-text-main">Actividad semanal</h3>
-                      <span className="text-xs font-mono text-text-muted">Últimos siete días · datos de ejemplo</span>
+                      <span className="text-xs font-mono text-text-muted">Últimos 7 días · MySQL en tiempo real</span>
                     </div>
-                    {/* Barras de actividad con altura garantizada y responsiva */}
+                    {/* Barras de actividad con conteos reales de analysis_requests */}
                     <div className="flex items-end justify-between h-40 pt-6 px-2 gap-2 sm:gap-6 border-b border-border-card pb-3 bg-bg-elevated rounded-xl">
-                      {[
-                        { day: 'Lun', heightPx: 65, count: 18 },
-                        { day: 'Mar', heightPx: 95, count: 26 },
-                        { day: 'Mié', heightPx: 50, count: 14 },
-                        { day: 'Jue', heightPx: 120, count: 35 },
-                        { day: 'Vie', heightPx: 105, count: 29 },
-                        { day: 'Sáb', heightPx: 60, count: 16 },
-                        { day: 'Dom', heightPx: 135, count: 42 }
-                      ].map((item) => (
-                        <div key={item.day} className="flex-1 flex flex-col items-center justify-end h-full group">
-                          <span className="text-[10px] font-mono text-lavender opacity-0 group-hover:opacity-100 transition-opacity mb-1 font-bold">
+                      {(weeklyActivity.length > 0 ? weeklyActivity : [
+                        { day: 'Lun', heightPx: 18, count: 0 },
+                        { day: 'Mar', heightPx: 18, count: 0 },
+                        { day: 'Mié', heightPx: 18, count: 0 },
+                        { day: 'Jue', heightPx: 18, count: 0 },
+                        { day: 'Vie', heightPx: 18, count: 0 },
+                        { day: 'Sáb', heightPx: 18, count: 0 },
+                        { day: 'Dom', heightPx: 18, count: 0 }
+                      ]).map((item, idx) => (
+                        <div key={`${item.day}-${idx}`} className="flex-1 flex flex-col items-center justify-end h-full group">
+                          <span className="text-[10px] font-mono text-lavender mb-1 font-bold">
                             {item.count}
                           </span>
                           <div
                             className="w-full max-w-[38px] bg-gradient-to-t from-primary to-lavender rounded-t-md transition-all duration-300 hover:brightness-125 shadow-md"
                             style={{ height: `${item.heightPx}px`, minHeight: '18px' }}
+                            title={`${item.day}: ${item.count} análisis`}
                           ></div>
                           <span className="text-[11px] font-mono text-text-muted mt-2 font-semibold">{item.day}</span>
                         </div>
@@ -890,13 +1176,13 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 09 HISTORIAL (RF-14) ---------------- */}
-              {['09 Historial', '11 Centro de amenazas', '13 Reportes', '14 Administración', '15 Documentos RAG', '16 Gobernanza y bitácoras', '22 Gestión de bajas'].includes(activeScreen) && (
+              {/* ---------------- 09 HISTORIAL (RF-14) CON BÚSQUEDA Y FILTRO REAL ---------------- */}
+              {activeScreen === '09 Historial' && (
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                      <h1 className="text-2xl font-bold text-text-main">{activeScreen.slice(3)}</h1>
-                      <p className="text-xs text-text-muted">Registros y trazabilidad de eventos del sistema (MySQL)</p>
+                      <h1 className="text-2xl font-bold text-text-main">Historial de análisis</h1>
+                      <p className="text-xs text-text-muted">Registros y trazabilidad real de análisis almacenados en MySQL</p>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -904,43 +1190,414 @@ export default function App() {
                         <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-2.5" />
                         <input
                           type="text"
-                          placeholder="Buscar y filtrar"
-                          className="bg-bg-card border border-border-card rounded-xl pl-8 pr-3 py-1.5 text-xs font-mono text-text-main focus:outline-none focus:border-primary w-full sm:w-auto"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Buscar evidencia o tipo..."
+                          className="bg-bg-card border border-border-card rounded-xl pl-8 pr-3 py-1.5 text-xs font-mono text-text-main focus:outline-none focus:border-primary w-full sm:w-52"
                         />
                       </div>
-                      <select className="bg-bg-card border border-border-card rounded-xl px-3 py-1.5 text-xs font-mono text-text-main">
-                        <option>Todos los estados</option>
-                        <option>Revisado</option>
-                        <option>Pendiente</option>
-                        <option>Completado</option>
+                      <select
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className="bg-bg-card border border-border-card rounded-xl px-3 py-1.5 text-xs font-mono text-text-main"
+                      >
+                        <option value="TODOS">Todos los veredictos</option>
+                        <option value="ALTO_RIESGO">Riesgo Alto</option>
+                        <option value="POSIBLE_RIESGO">Posible Riesgo</option>
+                        <option value="SEGURO">Seguro</option>
                       </select>
                     </div>
                   </div>
 
                   <div className="bg-bg-card border border-border-card rounded-2xl overflow-hidden shadow-sm">
                     <div className="p-4 border-b border-border-card text-xs font-mono text-text-muted flex justify-between">
-                      <span>Registros</span>
-                      <span>Nombre / Estado / Acción</span>
+                      <span>Registros en MySQL</span>
+                      <span>Veredicto / Acción</span>
                     </div>
                     <div className="divide-y divide-border-card text-xs font-mono">
-                      {historyList.map((r, i) => (
-                        <div key={i} className="p-4 flex items-center justify-between hover:bg-bg-elevated transition">
-                          <div className="truncate pr-3">
-                            <p className="text-text-main font-semibold truncate">{r.targetType}: {r.redactedInput?.slice(0, 45)}</p>
-                            <span className="text-[10px] text-text-muted">{new Date(r.createdAt).toLocaleString()}</span>
+                      {(() => {
+                        const filtered = historyList.filter((r) => {
+                          const matchText =
+                            !searchQuery.trim() ||
+                            (r.redactedInput || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            (r.targetType || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            (r.id || '').toLowerCase().includes(searchQuery.toLowerCase());
+                          const matchVerdict = statusFilter === 'TODOS' || r.verdict === statusFilter;
+                          return matchText && matchVerdict;
+                        });
+                        if (filtered.length === 0) {
+                          return (
+                            <div className="p-6 text-center text-text-muted">
+                              No se encontraron registros con los filtros aplicados.
+                            </div>
+                          );
+                        }
+                        return filtered.map((r, i) => (
+                          <div key={i} className="p-4 flex items-center justify-between gap-3 hover:bg-bg-elevated transition">
+                            <div className="truncate pr-2">
+                              <p className="text-text-main font-semibold truncate">
+                                {r.id} · {r.targetType}: {r.redactedInput?.slice(0, 60)}
+                              </p>
+                              <span className="text-[10px] text-text-muted">{new Date(r.createdAt).toLocaleString('es-CR')}</span>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                r.verdict === 'ALTO_RIESGO'
+                                  ? 'bg-alert/20 text-alert border border-alert/30'
+                                  : (r.verdict === 'POSIBLE_RIESGO'
+                                    ? 'bg-lavender/20 text-lavender border border-lavender/30'
+                                    : 'bg-safe/20 text-safe border border-safe/30')
+                              }`}>
+                                {r.verdict} ({r.riskScore}%)
+                              </span>
+                              <button
+                                onClick={() => {
+                                  setSelectedRecord(r);
+                                  setActiveScreen('10 Detalle de análisis');
+                                }}
+                                className="text-lavender hover:underline flex items-center gap-1 font-semibold"
+                              >
+                                Revisar →
+                              </button>
+                            </div>
                           </div>
-                          <button
-                            onClick={() => {
-                              setSelectedRecord(r);
-                              setActiveScreen('10 Detalle de análisis');
-                            }}
-                            className="text-lavender hover:underline flex items-center gap-1 shrink-0 font-semibold"
-                          >
-                            Revisar detalle →
-                          </button>
+                        ));
+                      })()}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 11 CENTRO DE AMENAZAS (MySQL Alertas + IoCs) ---------------- */}
+              {activeScreen === '11 Centro de amenazas' && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-bold text-text-main">Centro de amenazas (Costa Rica)</h1>
+                    <p className="text-xs text-text-muted">Alertas comunitarias activas e Indicadores de Compromiso (IoCs) desde MySQL</p>
+                  </div>
+
+                  {/* Alertas Comunitarias */}
+                  <div className="space-y-3">
+                    <h2 className="text-xs font-mono font-bold text-lavender uppercase">Alertas comunitarias vigentes</h2>
+                    {(threatOverview?.data?.communityAlerts || []).length > 0 ? (
+                      threatOverview.data.communityAlerts.map((al) => (
+                        <div key={al.id} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-2 shadow-sm">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <h3 className="text-sm font-bold text-text-main">{al.title}</h3>
+                            <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full font-bold ${
+                              al.severity === 'CRITICA'
+                                ? 'bg-alert/20 text-alert border border-alert/40'
+                                : 'bg-lavender/20 text-lavender border border-lavender/40'
+                            }`}>
+                              {al.severity} · {al.category}
+                            </span>
+                          </div>
+                          <p className="text-xs text-text-muted">{al.description}</p>
+                          <div className="p-3 bg-bg-input border border-border-card rounded-xl text-xs text-safe font-mono">
+                            Acción recomendada: {al.recommendedAction}
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="p-5 bg-bg-card border border-border-card rounded-2xl text-xs font-mono text-text-muted text-center">
+                        Cargando alertas comunitarias desde MySQL...
+                      </div>
+                    )}
+                  </div>
+
+                  {/* IoCs Activos */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl overflow-hidden shadow-sm">
+                    <div className="p-4 border-b border-border-card text-xs font-mono text-lavender font-bold">
+                      INDICADORES DE COMPROMISO (IoCs) ACTIVOS
+                    </div>
+                    <div className="divide-y divide-border-card text-xs font-mono">
+                      {(threatOverview?.data?.latestIoCs || []).map((ioc, idx) => (
+                        <div key={idx} className="p-4 flex items-center justify-between gap-3">
+                          <div className="truncate">
+                            <span className="text-lavender font-bold mr-2">[{ioc.type}]</span>
+                            <span className="text-text-main">{ioc.value}</span>
+                            {ioc.category && <p className="text-[11px] text-text-muted mt-0.5">{ioc.category}</p>}
+                          </div>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                            ioc.severity === 'ALTA' ? 'bg-alert/20 text-alert' : 'bg-lavender/20 text-lavender'
+                          }`}>
+                            {ioc.severity}
+                          </span>
                         </div>
                       ))}
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 13 REPORTES CIUDADANOS (CRUD MySQL) ---------------- */}
+              {activeScreen === '13 Reportes' && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-bold text-text-main">Reportes ciudadanos</h1>
+                    <p className="text-xs text-text-muted">Registro comunitario de intentos de fraude con persistencia real en MySQL</p>
+                  </div>
+
+                  {reportMsg && (
+                    <div className="p-3 rounded-xl bg-safe/10 border border-safe/30 text-safe text-xs font-mono">
+                      {reportMsg}
+                    </div>
+                  )}
+
+                  {/* Formulario de Nuevo Reporte */}
+                  <form onSubmit={handleCreateReport} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-4 shadow-sm">
+                    <h3 className="text-xs font-mono font-bold text-lavender uppercase">Reportar un nuevo intento de estafa</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-mono text-text-muted mb-1">Tipo de incidente</label>
+                        <select
+                          value={reportForm.incidentType}
+                          onChange={(e) => setReportForm({ ...reportForm, incidentType: e.target.value })}
+                          className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs text-text-main"
+                        >
+                          <option value="Falso Comprobante SINPE">Falso Comprobante SINPE</option>
+                          <option value="Phishing Bancario CR">Phishing Bancario (BAC/BNCR/BCR)</option>
+                          <option value="SMS Falso Ministerio de Hacienda">SMS Falso Ministerio de Hacienda</option>
+                          <option value="Llamada Carcelaria / Extorsión">Llamada Carcelaria / Extorsión</option>
+                          <option value="Oferta Laboral Fraudulenta">Oferta Laboral Fraudulenta</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-mono text-text-muted mb-1">Entidad suplantada / Remitente</label>
+                        <input
+                          type="text"
+                          required
+                          value={reportForm.suspectEntity}
+                          onChange={(e) => setReportForm({ ...reportForm, suspectEntity: e.target.value })}
+                          placeholder="Ej: SMS número corto o perfil falso"
+                          className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs text-text-main"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-mono text-text-muted mb-1">Descripción / Evidencia (se sanitiza PII automáticamente)</label>
+                      <textarea
+                        rows={2}
+                        required
+                        value={reportForm.scamEvidence}
+                        onChange={(e) => setReportForm({ ...reportForm, scamEvidence: e.target.value })}
+                        placeholder="Describe el mensaje, enlace o modalidad recibida..."
+                        className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs text-text-main resize-none"
+                      />
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
+                      <input
+                        type="number"
+                        min="0"
+                        value={reportForm.lossAmountCrc}
+                        onChange={(e) => setReportForm({ ...reportForm, lossAmountCrc: e.target.value })}
+                        placeholder="Monto tentativo en colones (₡, opcional)"
+                        className="w-full sm:w-64 bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs font-mono text-text-main"
+                      />
+                      <button
+                        type="submit"
+                        className="w-full sm:w-auto px-5 py-2 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition"
+                      >
+                        Enviar reporte a MySQL
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Lista de Reportes */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl overflow-hidden shadow-sm">
+                    <div className="p-4 border-b border-border-card text-xs font-mono text-text-muted flex justify-between">
+                      <span>Reportes registrados ({reportsList.length})</span>
+                      <span>Estado / Gestión Analista</span>
+                    </div>
+                    <div className="divide-y divide-border-card text-xs font-mono">
+                      {reportsList.length === 0 ? (
+                        <div className="p-6 text-center text-text-muted">Aún no hay reportes registrados. ¡Envía el primero arriba!</div>
+                      ) : (
+                        reportsList.map((rep) => (
+                          <div key={rep.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="space-y-1">
+                              <p className="text-text-main font-bold">#{rep.id} · {rep.incidentType}</p>
+                              <p className="text-[11px] text-lavender">{rep.suspectEntity}</p>
+                              <p className="text-[11px] text-text-muted">{rep.scamEvidence}</p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <select
+                                value={rep.status}
+                                onChange={(e) => handleUpdateReportStatus(rep.id, e.target.value)}
+                                className="bg-bg-input border border-border-card rounded-lg px-2.5 py-1 text-[11px] text-lavender"
+                                title="Cambiar estado (requiere rol Analista o Admin)"
+                              >
+                                <option value="RECIBIDO">RECIBIDO</option>
+                                <option value="EN_REVISION">EN_REVISION</option>
+                                <option value="CONFIRMADO">CONFIRMADO</option>
+                                <option value="DESCARTADO">DESCARTADO</option>
+                              </select>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 14 ADMINISTRACIÓN (Agentes + Directorio Usuarios RBAC) ---------------- */}
+              {activeScreen === '14 Administración' && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-bold text-text-main">Administración del sistema</h1>
+                    <p className="text-xs text-text-muted">Estado de los 8 Agentes IA y directorio de usuarios protegido por RBAC (ROLE_ADMIN)</p>
+                  </div>
+
+                  {/* Catálogo de 8 Agentes */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl overflow-hidden shadow-sm">
+                    <div className="p-4 border-b border-border-card text-xs font-mono text-lavender font-bold">
+                      CATÁLOGO DE 8 AGENTES IA (MySQL · system_agents)
+                    </div>
+                    <div className="divide-y divide-border-card text-xs font-mono">
+                      {agentsStatus.map((ag) => (
+                        <div key={ag.code} className="p-4 flex items-center justify-between gap-3">
+                          <div>
+                            <p className="text-text-main font-bold">{ag.name} <span className="text-text-muted font-normal">({ag.code})</span></p>
+                            <p className="text-[11px] text-text-muted">{ag.role}</p>
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-safe/20 text-safe text-[10px] font-bold shrink-0">
+                            ● {ag.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Directorio de Usuarios (RBAC) */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl overflow-hidden shadow-sm">
+                    <div className="p-4 border-b border-border-card text-xs font-mono text-lavender font-bold">
+                      USUARIOS REGISTRADOS (Exclusivo ROLE_ADMIN)
+                    </div>
+                    {adminError ? (
+                      <div className="p-5 text-xs font-mono text-alert">{adminError}</div>
+                    ) : (
+                      <div className="divide-y divide-border-card text-xs font-mono">
+                        {adminUsers.map((u) => (
+                          <div key={u.id} className="p-4 flex items-center justify-between gap-3">
+                            <div>
+                              <p className="text-text-main font-bold">{u.fullName}</p>
+                              <p className="text-[11px] text-text-muted">{u.email}</p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="px-2 py-0.5 rounded bg-bg-elevated text-lavender text-[10px] font-bold">{u.role}</span>
+                              <span className={`text-[10px] font-bold ${u.isActive ? 'text-safe' : 'text-alert'}`}>
+                                {u.isActive ? 'ACTIVO' : 'INACTIVO'}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 15 DOCUMENTOS RAG (MySQL) ---------------- */}
+              {activeScreen === '15 Documentos RAG' && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-bold text-text-main">Base de conocimiento RAG (Costa Rica)</h1>
+                    <p className="text-xs text-text-muted">Documentos de referencia normativa y modus operandi cargados desde MySQL</p>
+                  </div>
+                  <div className="space-y-4">
+                    {ragDocs.map((doc) => (
+                      <div key={doc.id} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-2 shadow-sm">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <h3 className="text-sm font-bold text-text-main">{doc.title}</h3>
+                          <span className="px-2.5 py-0.5 rounded-full bg-bg-elevated text-lavender text-[10px] font-mono font-bold">
+                            {doc.category}
+                          </span>
+                        </div>
+                        <p className="text-xs text-text-muted leading-relaxed">{doc.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 16 GOBERNANZA Y BITÁCORAS (MySQL + RBAC) ---------------- */}
+              {activeScreen === '16 Gobernanza y bitácoras' && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-bold text-text-main">Gobernanza de IA y Bitácora de Auditoría</h1>
+                    <p className="text-xs text-text-muted">Políticas éticas publicadas y registros inmutables de seguridad (MySQL)</p>
+                  </div>
+
+                  {/* Políticas Éticas */}
+                  <div className="space-y-3">
+                    {govPolicies.map((pol) => (
+                      <div key={pol.id} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-2 shadow-sm">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-sm font-bold text-text-main">{pol.title} ({pol.version})</h3>
+                          <span className="px-2 py-0.5 rounded bg-safe/20 text-safe font-mono text-[10px] font-bold">{pol.status}</span>
+                        </div>
+                        <p className="text-xs text-text-muted">{pol.content}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Bitácora Inmutable */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl overflow-hidden shadow-sm">
+                    <div className="p-4 border-b border-border-card text-xs font-mono text-lavender font-bold">
+                      BITÁCORA DE AUDITORÍA (Exclusivo ROLE_AUDITOR / ROLE_ADMIN)
+                    </div>
+                    {govError ? (
+                      <div className="p-5 text-xs font-mono text-alert">{govError}</div>
+                    ) : (
+                      <div className="divide-y divide-border-card text-xs font-mono">
+                        {auditLogs.map((log) => (
+                          <div key={log.id} className="p-3.5 flex items-center justify-between gap-3">
+                            <div className="truncate">
+                              <span className="text-lavender font-bold">{log.action}</span>
+                              <span className="text-text-muted ml-2">({log.resourceType})</span>
+                              {log.user && <p className="text-[10px] text-text-muted">Usuario: {log.user.email}</p>}
+                            </div>
+                            <span className="text-[10px] text-text-muted shrink-0">
+                              {new Date(log.createdAt).toLocaleString('es-CR')}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 22 GESTIÓN DE BAJAS LEY 8968 (MySQL + RBAC) ---------------- */}
+              {activeScreen === '22 Gestión de bajas' && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-2xl font-bold text-text-main">Gestión de bajas y Derecho al Olvido (Ley 8968)</h1>
+                    <p className="text-xs text-text-muted">Solicitudes de eliminación de datos registradas en auditoría</p>
+                  </div>
+                  <div className="bg-bg-card border border-border-card rounded-2xl overflow-hidden shadow-sm">
+                    {deletionError ? (
+                      <div className="p-5 text-xs font-mono text-alert">{deletionError}</div>
+                    ) : deletionRequests.length === 0 ? (
+                      <div className="p-6 text-center text-xs font-mono text-text-muted">
+                        No hay solicitudes de eliminación de datos pendientes en este momento.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-border-card text-xs font-mono">
+                        {deletionRequests.map((reqItem) => (
+                          <div key={reqItem.id} className="p-4 flex items-center justify-between gap-3">
+                            <div>
+                              <p className="text-text-main font-bold">{reqItem.user?.fullName || 'Usuario anonimizado'}</p>
+                              <p className="text-[11px] text-text-muted">{reqItem.user?.email || reqItem.details?.email}</p>
+                            </div>
+                            <span className="px-2.5 py-0.5 rounded bg-safe/20 text-safe text-[10px] font-bold">
+                              PROCESADO LEY 8968
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -994,11 +1651,11 @@ export default function App() {
 
                     <div className="flex gap-3">
                       <button
-                        onClick={() => alert('Informe exportado en formato de seguridad.')}
+                        onClick={() => handleExportReport(selectedRecord)}
                         className="w-full py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition flex items-center justify-center gap-2"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>Guardar informe</span>
+                        <span>Descargar informe (.txt)</span>
                       </button>
                     </div>
                   </div>
@@ -1107,38 +1764,47 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 12 ACADEMIA DIGITAL ---------------- */}
+              {/* ---------------- 12 ACADEMIA DIGITAL (MySQL) ---------------- */}
               {activeScreen === '12 Academia digital' && (
                 <div className="space-y-6">
                   <div>
                     <h1 className="text-2xl font-bold text-text-main">Academia digital</h1>
-                    <p className="text-xs text-text-muted">Entrenamiento ciudadano y módulos educativos</p>
+                    <p className="text-xs text-text-muted">Entrenamiento ciudadano y módulos educativos cargados desde MySQL</p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="p-5 rounded-2xl bg-bg-card border border-border-card space-y-2 shadow-sm">
-                      <span className="text-xs font-mono text-lavender font-bold">MÓDULO 01</span>
-                      <h3 className="text-base font-bold text-text-main">Fundamentos de ciberdefensa</h3>
-                      <p className="text-xs text-text-muted">Reconociendo el Phishing en Costa Rica</p>
-                      <button
-                        onClick={() => setActiveScreen('29 SafeCoach')}
-                        className="text-xs font-mono text-primary hover:underline pt-2 block font-semibold"
-                      >
-                        Iniciar simulación →
-                      </button>
-                    </div>
-
-                    <div className="p-5 rounded-2xl bg-bg-card border border-border-card space-y-2 shadow-sm">
-                      <span className="text-xs font-mono text-lavender font-bold">MÓDULO 02</span>
-                      <h3 className="text-base font-bold text-text-main">Blindaje SINPE Móvil</h3>
-                      <p className="text-xs text-text-muted">Validación de transferencias y ventas en línea</p>
-                      <button
-                        onClick={() => setActiveScreen('29 SafeCoach')}
-                        className="text-xs font-mono text-primary hover:underline pt-2 block font-semibold"
-                      >
-                        Iniciar simulación →
-                      </button>
-                    </div>
+                    {(academyModules.length > 0 ? academyModules : []).map((mod, idx) => (
+                      <div key={mod.id} className="p-5 rounded-2xl bg-bg-card border border-border-card space-y-3 shadow-sm">
+                        <span className="text-xs font-mono text-lavender font-bold">MÓDULO 0{idx + 1} · {mod.lessonsCount} lección(es)</span>
+                        <h3 className="text-base font-bold text-text-main">{mod.title}</h3>
+                        <p className="text-xs text-text-muted">{mod.description}</p>
+                        {mod.lessons && mod.lessons.length > 0 && (
+                          <div className="space-y-1.5 pt-2 border-t border-border-card">
+                            {mod.lessons.map((les) => (
+                              <div key={les.id} className="p-2.5 rounded-xl bg-bg-input border border-border-card text-[11px] space-y-1">
+                                <p className="font-bold text-text-main">{les.title} ({les.durationMinutes} min)</p>
+                                {les.crCaseStudy && <p className="text-text-muted">{les.crCaseStudy}</p>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <button
+                          onClick={() => {
+                            const cat = mod.slug?.includes('sinpe') ? 'SINPE_MOVIL' : 'PHISHING_BANCARIO';
+                            setCoachCategory(cat);
+                            setActiveScreen('29 SafeCoach');
+                          }}
+                          className="text-xs font-mono text-primary hover:underline pt-1 block font-semibold"
+                        >
+                          Practicar en SafeCoach →
+                        </button>
+                      </div>
+                    ))}
+                    {academyModules.length === 0 && (
+                      <div className="col-span-2 p-6 text-center text-xs font-mono text-text-muted bg-bg-card border border-border-card rounded-2xl">
+                        Cargando módulos educativos desde MySQL...
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1253,13 +1919,13 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 23-30 PANTALLAS DE AGENTES ESPECÍFICOS ---------------- */}
-              {['23 MailGuard', '24 LinkGuard', '25 ScamGuard', '26 VisionGuard', '27 OfferGuard', '28 SafeAssistant', '29 SafeCoach', '30 ThreatIntel'].includes(activeScreen) && (
+              {/* ---------------- 23-27 AGENTES ESCÁNER (MailGuard, LinkGuard, ScamGuard, VisionGuard, OfferGuard) ---------------- */}
+              {['23 MailGuard', '24 LinkGuard', '25 ScamGuard', '26 VisionGuard', '27 OfferGuard'].includes(activeScreen) && (
                 <div className="space-y-6 max-w-3xl mx-auto">
                   <div className="flex items-center justify-between">
                     <div>
                       <h1 className="text-2xl font-bold text-text-main">{activeScreen.slice(3)}</h1>
-                      <p className="text-xs text-text-muted">Entrada del agente e inspección contextualizada</p>
+                      <p className="text-xs text-text-muted">Inspección contextualizada en vivo con persistencia en MySQL</p>
                     </div>
                     <span className="text-xs font-mono px-3 py-1 rounded-full bg-bg-card border border-border-card text-safe">
                       ● ACTIVO
@@ -1271,19 +1937,32 @@ export default function App() {
                     <h3 className="text-xs font-mono font-bold text-text-muted uppercase">
                       {activeScreen.includes('MailGuard') ? 'Correo sospechoso' :
                         (activeScreen.includes('LinkGuard') ? 'Enlace o dominio' :
-                        (activeScreen.includes('ScamGuard') ? 'Mensaje sospechoso' :
-                        (activeScreen.includes('VisionGuard') ? 'Captura de pantalla' :
-                        (activeScreen.includes('OfferGuard') ? 'Oferta sospechosa' :
-                        (activeScreen.includes('SafeAssistant') ? 'Consulta de seguridad' :
-                        (activeScreen.includes('SafeCoach') ? 'Ejercicio de prevención' : 'ThreatIntel'))))))}
+                        (activeScreen.includes('ScamGuard') ? 'Mensaje sospechoso (WhatsApp / SMS)' :
+                        (activeScreen.includes('VisionGuard') ? 'Comprobante SINPE Móvil (PNG / JPG)' : 'Oferta comercial o laboral')))}
                     </h3>
 
                     {activeScreen.includes('VisionGuard') ? (
-                      <div className="border border-dashed border-border-card rounded-xl p-8 text-center bg-bg-input">
-                        <p className="text-xs font-mono text-text-muted mb-2">Seleccionar PNG o JPG</p>
-                        <input
-                          type="file"
-                          className="text-xs font-mono text-text-muted file:bg-bg-elevated file:border-0 file:rounded-lg file:px-3 file:py-1 file:text-xs file:text-text-main"
+                      <div className="space-y-3">
+                        <div className="border border-dashed border-border-card rounded-xl p-6 text-center bg-bg-input space-y-2">
+                          <p className="text-xs font-mono text-text-muted">Seleccionar captura PNG o JPG (máx. 5 MB)</p>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
+                            className="text-xs font-mono text-text-muted file:bg-bg-elevated file:border-0 file:rounded-lg file:px-3 file:py-1.5 file:text-xs file:text-text-main file:cursor-pointer"
+                          />
+                          {receiptFile && (
+                            <p className="text-xs font-mono text-safe pt-1">
+                              Archivo listo: {receiptFile.name} ({Math.round(receiptFile.size / 1024)} KB)
+                            </p>
+                          )}
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={agentInput}
+                          onChange={(e) => setAgentInput(e.target.value)}
+                          placeholder="(Opcional) Texto visible en el comprobante: ej. SINPE Móvil Banco Nacional ¢65,000..."
+                          className="w-full bg-bg-input border border-border-card rounded-xl p-3 text-xs font-mono text-text-main focus:outline-none focus:border-primary resize-none"
                         />
                       </div>
                     ) : (
@@ -1292,12 +1971,10 @@ export default function App() {
                         value={agentInput}
                         onChange={(e) => setAgentInput(e.target.value)}
                         placeholder={
-                          activeScreen.includes('MailGuard') ? 'Pega asunto y contenido...' :
-                          (activeScreen.includes('LinkGuard') ? 'Pega el enlace sospechoso (ej: bac-actualizar.cr)...' :
+                          activeScreen.includes('MailGuard') ? 'Pega asunto y contenido del correo sospechoso...' :
+                          (activeScreen.includes('LinkGuard') ? 'Pega el enlace sospechoso (ej: http://bac-seguridad-actualizar-cr.com)...' :
                           (activeScreen.includes('ScamGuard') ? 'Pega el mensaje recibido en WhatsApp o SMS...' :
-                          (activeScreen.includes('OfferGuard') ? 'Describe la oferta laboral recibida...' :
-                          (activeScreen.includes('SafeAssistant') ? '¿Cómo identifico un fraude?...' :
-                          (activeScreen.includes('SafeCoach') ? 'Selecciona una situación de prueba...' : 'Patrón de amenaza...')))))
+                          'Describe la oferta laboral o comercial recibida...'))
                         }
                         className="w-full bg-bg-input border border-border-card rounded-xl p-4 text-xs font-mono text-text-main focus:outline-none focus:border-primary resize-none"
                       />
@@ -1311,80 +1988,264 @@ export default function App() {
                       {agentLoading ? (
                         <>
                           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>Consultando agente...</span>
+                          <span>Analizando en backend...</span>
                         </>
                       ) : (
-                        <span>Consultar agente</span>
+                        <span>Analizar ahora</span>
                       )}
                     </button>
                   </div>
 
                   {/* Tarjeta de Resultado con Bloqueador Activo si es Estafa */}
-                  <div className={`border rounded-2xl p-5 sm:p-6 space-y-4 transition-all shadow-md ${
-                    agentResult?.isBlocked
-                      ? 'bg-alert/10 border-alert/60 shadow-[0_0_25px_rgba(255,157,171,0.25)]'
-                      : 'bg-bg-card border-border-card'
-                  }`}>
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div className="flex items-center gap-2">
-                        {agentResult?.isBlocked ? (
-                          <div className="flex items-center gap-2 text-alert">
-                            <ShieldAlert className="w-5 h-5 animate-bounce" />
-                            <h3 className="text-sm font-bold tracking-wide uppercase">
-                              🛑 AMENAZA NEUTRALIZADA Y BLOQUEADA DIRECTAMENTE
+                  {agentResult && (
+                    <div className={`border rounded-2xl p-5 sm:p-6 space-y-4 transition-all shadow-md ${
+                      agentResult?.isBlocked
+                        ? 'bg-alert/10 border-alert/60 shadow-[0_0_25px_rgba(255,157,171,0.25)]'
+                        : 'bg-bg-card border-border-card'
+                    }`}>
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div className="flex items-center gap-2">
+                          {agentResult?.isBlocked ? (
+                            <div className="flex items-center gap-2 text-alert">
+                              <ShieldAlert className="w-5 h-5 animate-bounce" />
+                              <h3 className="text-sm font-bold tracking-wide uppercase">
+                                🛑 AMENAZA NEUTRALIZADA Y BLOQUEADA DIRECTAMENTE
+                              </h3>
+                            </div>
+                          ) : (
+                            <h3 className="text-sm font-bold text-text-main">
+                              Resultado ({agentResult.verdict} · Riesgo {agentResult.riskScore}/100)
                             </h3>
-                          </div>
-                        ) : (
-                          <h3 className="text-sm font-bold text-text-main">Resultado del análisis</h3>
-                        )}
+                          )}
+                        </div>
+                        <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-full ${
+                          agentResult?.isBlocked
+                            ? 'bg-alert text-white'
+                            : 'bg-bg-elevated text-safe'
+                        }`}>
+                          {agentResult?.isBlocked ? 'ACCESO BLOQUEADO' : 'Orientación preventiva'}
+                        </span>
                       </div>
-                      <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-full ${
-                        agentResult?.isBlocked
-                          ? 'bg-alert text-white'
-                          : 'bg-bg-elevated text-safe'
-                      }`}>
-                        {agentResult?.isBlocked ? 'ACCESO BLOQUEADO' : 'Orientación preventiva'}
-                      </span>
+
+                      {agentResult?.isBlocked && (
+                        <div className="p-3.5 bg-bg-main border border-alert/40 rounded-xl space-y-1">
+                          <span className="text-xs font-mono text-alert font-bold block">ESCUDO SAFELINK AI ACTIVO:</span>
+                          <p className="text-xs text-text-main">
+                            Se detectó un patrón de estafa inminente. El contenido ha sido neutralizado de inmediato y auditado en MySQL para proteger al usuario.
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="space-y-3 pt-1">
+                        <div className="p-3 bg-bg-input border border-border-card rounded-xl">
+                          <span className="text-xs font-mono text-lavender block mb-1 font-bold">Indicadores identificados:</span>
+                          <p className="text-xs text-text-main font-mono">
+                            {agentResult?.indicators?.length > 0 ? agentResult.indicators.join(' • ') : 'Sin señales críticas de fraude detectadas.'}
+                          </p>
+                        </div>
+
+                        <div className="p-3 bg-bg-input border border-border-card rounded-xl">
+                          <span className="text-xs font-mono text-lavender block mb-1 font-bold">Explicación y recomendación:</span>
+                          <p className="text-xs text-text-main">{agentResult?.summary}</p>
+                        </div>
+
+                        <div className="flex justify-end">
+                          <button
+                            onClick={() => handleExportReport(agentResult)}
+                            className="px-4 py-2 rounded-xl bg-bg-elevated border border-border-card text-xs font-mono text-lavender hover:border-primary transition flex items-center gap-2"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Descargar informe</span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
+                  )}
+                </div>
+              )}
 
-                    {agentResult?.isBlocked && (
-                      <div className="p-3.5 bg-bg-main border border-alert/40 rounded-xl space-y-1">
-                        <span className="text-xs font-mono text-alert font-bold block">ESCUDO SAFELINK AI ACTIVO:</span>
-                        <p className="text-xs text-text-main">
-                          Se detectó un patrón de estafa inminente. El contenido ha sido neutralizado de inmediato en el navegador para impedir que el usuario abra enlaces maliciosos, marque números de extorsión o comparta credenciales bancarias.
-                        </p>
-                      </div>
-                    )}
+              {/* ---------------- 28 SAFEASSISTANT CHAT INTERACTIVO (/api/agents/chat) ---------------- */}
+              {activeScreen === '28 SafeAssistant' && (
+                <div className="space-y-4 max-w-3xl mx-auto flex flex-col h-full">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h1 className="text-2xl font-bold text-text-main">SafeAssistant Chat</h1>
+                      <p className="text-xs text-text-muted">Orientación preventiva ciudadana 24/7 para Costa Rica</p>
+                    </div>
+                    <span className="text-xs font-mono px-3 py-1 rounded-full bg-bg-card border border-border-card text-safe">● ACTIVO</span>
+                  </div>
 
-                    <div className="space-y-3 pt-1">
-                      <div className="p-3 bg-bg-input border border-border-card rounded-xl">
-                        <span className="text-xs font-mono text-lavender block mb-1 font-bold">Indicadores identificados:</span>
-                        <p className="text-xs text-text-main font-mono">
-                          {agentResult?.indicators ? agentResult.indicators.join(' • ') : '• Suplantación de identidad • Lenguaje de urgencia artificial'}
-                        </p>
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-4 sm:p-5 space-y-3 max-h-[420px] overflow-y-auto shadow-sm">
+                    {chatMessages.map((msg, idx) => (
+                      <div key={idx} className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}>
+                        <div className={`max-w-[85%] rounded-2xl p-3.5 text-xs space-y-2 ${
+                          msg.sender === 'user'
+                            ? 'bg-primary text-white'
+                            : 'bg-bg-input border border-border-card text-text-main'
+                        }`}>
+                          <p className="leading-relaxed">{msg.text}</p>
+                          {msg.tips && msg.tips.length > 0 && (
+                            <ul className="pt-2 border-t border-border-card space-y-1 text-[11px] font-mono text-lavender">
+                              {msg.tips.map((tip, tIdx) => (
+                                <li key={tIdx}>• {tip}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
                       </div>
+                    ))}
+                  </div>
 
-                      <div className="p-3 bg-bg-input border border-border-card rounded-xl">
-                        <span className="text-xs font-mono text-lavender block mb-1 font-bold">Explicación del resultado:</span>
-                        <p className="text-xs text-text-main">
-                          {agentResult?.summary || 'Se detectaron palabras clave de coerción y dominios no pertenecientes a registros oficiales bancarios.'}
-                        </p>
-                      </div>
+                  <form onSubmit={handleSendChat} className="flex gap-2">
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="Pregunta sobre SINPE Móvil, Hacienda, llamadas del OIJ o bancos..."
+                      className="flex-1 bg-bg-card border border-border-card rounded-xl px-4 py-2.5 text-xs font-mono text-text-main focus:outline-none focus:border-primary"
+                    />
+                    <button
+                      type="submit"
+                      disabled={chatLoading}
+                      className="px-5 py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition"
+                    >
+                      {chatLoading ? '...' : 'Enviar'}
+                    </button>
+                  </form>
+                </div>
+              )}
 
-                      <div className="p-3 bg-bg-input border border-border-card rounded-xl">
-                        <span className="text-xs font-mono text-safe block mb-1 font-bold">Recomendaciones de seguridad:</span>
-                        <p className="text-xs text-text-main">
-                          No responda a este mensaje ni intente acceder a los enlaces suministrados. Llame de forma autónoma a los números oficiales de su entidad financiera.
-                        </p>
-                      </div>
+              {/* ---------------- 29 SAFECOACH SIMULADOR INTERACTIVO (/api/agents/coach/simulation) ---------------- */}
+              {activeScreen === '29 SafeCoach' && (
+                <div className="space-y-6 max-w-3xl mx-auto">
+                  <div className="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                      <h1 className="text-2xl font-bold text-text-main">SafeCoach Educativo</h1>
+                      <p className="text-xs text-text-muted">Simulador interactivo de ingeniería social en Costa Rica</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => loadCoachScenario('SINPE_MOVIL')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition ${
+                          coachCategory === 'SINPE_MOVIL' ? 'bg-primary text-white border-primary' : 'bg-bg-card text-text-muted border-border-card'
+                        }`}
+                      >
+                        SINPE Móvil
+                      </button>
+                      <button
+                        onClick={() => loadCoachScenario('PHISHING_BANCARIO')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition ${
+                          coachCategory === 'PHISHING_BANCARIO' ? 'bg-primary text-white border-primary' : 'bg-bg-card text-text-muted border-border-card'
+                        }`}
+                      >
+                        Phishing Bancario
+                      </button>
                     </div>
                   </div>
+
+                  {coachScenario?.scenario ? (
+                    <div className="bg-bg-card border border-border-card rounded-2xl p-6 space-y-5 shadow-sm">
+                      <div className="space-y-2">
+                        <span className="text-xs font-mono text-lavender font-bold uppercase">Escenario de práctica</span>
+                        <h2 className="text-lg font-bold text-text-main">{coachScenario.scenario.title}</h2>
+                        <p className="text-xs text-text-muted leading-relaxed">{coachScenario.scenario.context}</p>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {coachScenario.scenario.options.map((opt) => {
+                          const isSelected = coachSelectedOption?.id === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              onClick={() => setCoachSelectedOption(opt)}
+                              className={`w-full text-left p-4 rounded-xl border text-xs transition ${
+                                isSelected
+                                  ? (opt.isSecure ? 'bg-safe/10 border-safe text-text-main' : 'bg-alert/10 border-alert text-text-main')
+                                  : 'bg-bg-input border-border-card text-text-main hover:border-primary'
+                              }`}
+                            >
+                              <span className="font-mono font-bold text-lavender mr-2">[{opt.id}]</span>
+                              {opt.text}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {coachSelectedOption && (
+                        <div className={`p-4 rounded-xl border text-xs space-y-2 ${
+                          coachSelectedOption.isSecure
+                            ? 'bg-safe/10 border-safe/40 text-safe'
+                            : 'bg-alert/10 border-alert/40 text-alert'
+                        }`}>
+                          <p className="font-bold">{coachSelectedOption.feedback}</p>
+                          <p className="text-text-main font-mono text-[11px] pt-1 border-t border-border-card">
+                            Táctica analizada: {coachScenario.scenario.tacticAnalysis}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-6 bg-bg-card border border-border-card rounded-2xl text-center text-xs font-mono text-text-muted">
+                      Cargando escenario interactivo de SafeCoach...
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ---------------- 30 THREATINTEL CR (/api/agents/threat-intel/overview) ---------------- */}
+              {activeScreen === '30 ThreatIntel' && (
+                <div className="space-y-6 max-w-3xl mx-auto">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h1 className="text-2xl font-bold text-text-main">ThreatIntel CR</h1>
+                      <p className="text-xs text-text-muted">Panorama de amenazas activas e IoCs en tiempo real desde MySQL</p>
+                    </div>
+                    <span className="text-xs font-mono px-3 py-1 rounded-full bg-bg-card border border-border-card text-safe">● EN VIVO</span>
+                  </div>
+
+                  {threatOverview?.data ? (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div className="bg-bg-card border border-border-card rounded-2xl p-4">
+                          <span className="text-xs font-mono text-text-muted">Escaneos registrados</span>
+                          <p className="text-2xl font-bold font-mono text-lavender">{threatOverview.data.totalScansToday}</p>
+                        </div>
+                        <div className="bg-bg-card border border-border-card rounded-2xl p-4">
+                          <span className="text-xs font-mono text-text-muted">Alertas activas CR</span>
+                          <p className="text-2xl font-bold font-mono text-alert">{threatOverview.data.crCommunityAlertsActive}</p>
+                        </div>
+                        <div className="bg-bg-card border border-border-card rounded-2xl p-4">
+                          <span className="text-xs font-mono text-text-muted">IoCs monitoreados</span>
+                          <p className="text-2xl font-bold font-mono text-safe">{threatOverview.data.latestIoCs?.length || 0}</p>
+                        </div>
+                      </div>
+
+                      <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-3">
+                        <h3 className="text-xs font-mono font-bold text-lavender uppercase">Vectores predominantes en Costa Rica</h3>
+                        {(threatOverview.data.topThreatsCR || []).map((t, i) => (
+                          <div key={i} className="space-y-1">
+                            <div className="flex justify-between text-xs font-mono">
+                              <span className="text-text-main">{t.category}</span>
+                              <span className="text-lavender font-bold">{t.percentage}% ({t.trend})</span>
+                            </div>
+                            <div className="h-2 bg-bg-input rounded-full overflow-hidden">
+                              <div className="h-full bg-gradient-to-r from-primary to-lavender" style={{ width: `${t.percentage}%` }}></div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="p-6 bg-bg-card border border-border-card rounded-2xl text-center text-xs font-mono text-text-muted">
+                      Cargando inteligencia de amenazas desde MySQL...
+                    </div>
+                  )}
                 </div>
               )}
 
             </main>
 
-            {/* BARRA INFERIOR / FOOTER FIEL AL MOCKUP */}
+            {/* BARRA INFERIOR / FOOTER OFICIAL SAFELINK AI */}
             <footer className="border-t border-border-card px-4 sm:px-6 py-3 bg-bg-card flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-text-muted">
               <div className="flex items-center gap-4">
                 <button onClick={() => setActiveScreen('04 Dashboard usuario')} className="hover:text-lavender">Inicio</button>
@@ -1392,7 +2253,7 @@ export default function App() {
                 <button onClick={() => setActiveScreen('17 Perfil')} className="hover:text-lavender">Perfil</button>
               </div>
               <div className="text-center sm:text-right">
-                Johandy Balitan / FWD Costa Rica / Prototipo estático · datos ficticios
+                SafeLink AI · Prevención de Fraudes Digitales · Costa Rica
               </div>
             </footer>
           </div>

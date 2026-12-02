@@ -16,9 +16,9 @@ INSERT INTO roles (id, name, description) VALUES
 -- Hash bcrypt factor 12: $2a$12$e8YkZ88E.eP71zWzM1c2iOXk5lqgYvK2gB4Zg4mO5YhZgZJ7u9R2S (o generado)
 -- Generamos el hash exacto estándar de bcrypt para 'SafeLink2026!'
 INSERT INTO users (id, role_id, full_name, email, password_hash, phone_number, is_active) VALUES
-(1, 1, 'Carlos Solano (Admin)', 'admin@safelink.cr', '$2a$12$K1jE7KkO6/RjFkMqu3JvtuF5jL3eN4Q8w8V0Nf0E9a1XgX2sM7uVy', '+506 8888-0001', 1),
-(2, 2, 'Elena Mora (Analista)', 'analyst@safelink.cr', '$2a$12$K1jE7KkO6/RjFkMqu3JvtuF5jL3eN4Q8w8V0Nf0E9a1XgX2sM7uVy', '+506 8888-0002', 1),
-(3, 3, 'Mariana Rojas (Ciudadana)', 'mariana@safelink.cr', '$2a$12$K1jE7KkO6/RjFkMqu3JvtuF5jL3eN4Q8w8V0Nf0E9a1XgX2sM7uVy', '+506 8888-0003', 1);
+(1, 1, 'Carlos Solano (Admin)', 'admin@safelink.cr', '$2b$12$GMhPpF6xERODvMvJPkoHG..us2OfBUXpgw5T0iFDBduUiX/8aC1QK', '+506 8888-0001', 1),
+(2, 2, 'Elena Mora (Analista)', 'analyst@safelink.cr', '$2b$12$GMhPpF6xERODvMvJPkoHG..us2OfBUXpgw5T0iFDBduUiX/8aC1QK', '+506 8888-0002', 1),
+(3, 3, 'Mariana Rojas (Ciudadana)', 'mariana@safelink.cr', '$2b$12$GMhPpF6xERODvMvJPkoHG..us2OfBUXpgw5T0iFDBduUiX/8aC1QK', '+506 8888-0003', 1);
 
 -- 3. Catálogo de 8 Agentes Especializados
 INSERT INTO system_agents (id, code_name, display_name, description, status, model_version) VALUES
