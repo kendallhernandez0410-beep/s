@@ -1,59 +1,171 @@
-// Agente 4: VisionGuard OCR
-// Extracción y validación forense de comprobantes de pago (SINPE Móvil falso, depósitos alterados)
+// Agente 4: VisionGuard OCR & Visión Forense
+// Análisis forense de capturas de pantalla de comprobantes de SINPE Móvil (Costa Rica)
+// USA OBLIGATORIAMENTE OPENROUTER_VISION_MODEL (Base64 o URL) + Tesseract.js OCR + Reglas BCCR
 
-async function analyzeReceipt({ fileBuffer, fileName, simulatedText }) {
-  // En producción procesa OCR (Tesseract / Cloud Vision / Gemini Vision)
-  // Aquí implementamos el motor forense contextual para Costa Rica
+const { redactPII } = require('../../utils/piiRedactor');
+const { askOpenRouterVisionJson, getVisionModel } = require('../openRouterService');
+
+/**
+ * Detecta el MIME type a partir de la firma mágica del archivo de imagen
+ */
+function detectMimeType(fileBuffer, fallback = 'image/png') {
+  if (!fileBuffer || !Buffer.isBuffer(fileBuffer) || fileBuffer.length < 4) return fallback;
+  if (fileBuffer[0] === 0x89 && fileBuffer[1] === 0x50 && fileBuffer[2] === 0x4e && fileBuffer[3] === 0x47) return 'image/png';
+  if (fileBuffer[0] === 0xff && fileBuffer[1] === 0xd8) return 'image/jpeg';
+  if (fileBuffer.slice(0, 4).toString('ascii') === 'RIFF') return 'image/webp';
+  return fallback;
+}
+
+/**
+ * Extrae texto real de una imagen PNG/JPG/WEBP usando Tesseract.js
+ */
+async function extractTextWithTesseract(fileBuffer) {
+  if (!fileBuffer || !Buffer.isBuffer(fileBuffer) || fileBuffer.length < 32) {
+    return { ocrUsed: false, extractedText: '', confidence: 0 };
+  }
+
+  const isPng = fileBuffer[0] === 0x89 && fileBuffer[1] === 0x50 && fileBuffer[2] === 0x4e && fileBuffer[3] === 0x47;
+  const isJpg = fileBuffer[0] === 0xff && fileBuffer[1] === 0xd8;
+  const isWebp = fileBuffer.slice(0, 4).toString('ascii') === 'RIFF';
+
+  if (!isPng && !isJpg && !isWebp) {
+    return { ocrUsed: false, extractedText: '', confidence: 0 };
+  }
+
+  try {
+    const Tesseract = require('tesseract.js');
+    const { data } = await Tesseract.recognize(fileBuffer, 'spa+eng', {
+      logger: () => {}
+    });
+    return {
+      ocrUsed: true,
+      extractedText: (data?.text || '').trim(),
+      confidence: Math.round(Number(data?.confidence || 0))
+    };
+  } catch (err) {
+    return {
+      ocrUsed: false,
+      extractedText: '',
+      confidence: 0,
+      ocrError: err.message
+    };
+  }
+}
+
+async function analyzeReceipt({ fileBuffer, fileName, mimeType, imageBase64, imageUrl, simulatedText }) {
   const findings = [];
   let riskScore = 0;
 
-  const textToScan = (simulatedText || fileName || '').toLowerCase();
+  // 1. Preparar imagen en Base64 o URL para OPENROUTER_VISION_MODEL
+  const resolvedMime = mimeType || detectMimeType(fileBuffer, 'image/png');
+  let resolvedBase64 = imageBase64 || null;
+  if (!resolvedBase64 && fileBuffer && Buffer.isBuffer(fileBuffer) && fileBuffer.length > 0) {
+    resolvedBase64 = `data:${resolvedMime};base64,${fileBuffer.toString('base64')}`;
+  }
 
-  // Validaciones del estándar de comprobante SINPE de Costa Rica
-  const isSinpeContext = textToScan.includes('sinpe') || textToScan.includes('banco') || textToScan.includes('comprobante');
+  // 2. Intentar extracción OCR local con Tesseract.js si se subió una imagen válida
+  const ocrResult = await extractTextWithTesseract(fileBuffer);
+  const rawCombined = [ocrResult.extractedText, simulatedText, fileName].filter(Boolean).join(' ');
+  const sanitizedOcr = redactPII(ocrResult.extractedText || simulatedText || '');
+  const textToScan = rawCombined.toLowerCase();
+
+  if (ocrResult.ocrUsed && ocrResult.extractedText) {
+    findings.push(`OCR Tesseract ejecutado (confianza ${ocrResult.confidence}%): texto extraído y sanitizado según Ley 8968.`);
+  }
+
+  // 3. Validaciones locales del estándar de comprobante SINPE Móvil de Costa Rica (BCCR)
+  const isSinpeContext =
+    textToScan.includes('sinpe') ||
+    textToScan.includes('banco') ||
+    textToScan.includes('comprobante') ||
+    textToScan.includes('transferencia') ||
+    textToScan.includes('colones');
 
   if (isSinpeContext) {
-    // 1. Verificación de campos obligatorios en Costa Rica (BCCR)
-    const hasComprobanteId = /comprobante|referencia|n[uú]m:\s*\d+/i.test(textToScan);
+    const hasComprobanteId = /comprobante|referencia|n[uú]m[:.\s]*\d+|\b\d{6,}\b/i.test(textToScan);
     const hasDate = /\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/.test(textToScan);
-    const hasAmount = /CRC|¢|colones|\$\d+/i.test(textToScan);
+    const hasAmount = /crc|¢|₡|colones|\$\d+|\d{1,3}[.,]\d{3}/i.test(textToScan);
 
     if (!hasComprobanteId) {
       riskScore += 25;
       findings.push('Ausencia de número de comprobante o referencia bancaria auditable de BCCR.');
     }
-
     if (!hasDate) {
       riskScore += 20;
       findings.push('No se identifica sello de fecha y hora formal del sistema bancario nacional.');
     }
-
-    // Señales de adulteración gráfica o edición
-    if (textToScan.includes('edit') || textToScan.includes('whatsapp') || textToScan.includes('fake')) {
-      riskScore += 50;
-      findings.push('Metadatos o patrones de texto sugestivos de alteración o generación por plantillas no bancarias.');
+    if (!hasAmount) {
+      riskScore += 15;
+      findings.push('No se logra identificar un monto monetario legible en colones o dólares.');
     }
-  } else {
-    findings.push('El documento suministrado no contiene las marcas de agua o encabezados típicos de transferencias SINPE de entidades bancarias autorizadas.');
+    if (textToScan.includes('edit') || textToScan.includes('whatsapp') || textToScan.includes('fake') || textToScan.includes('photoshop')) {
+      riskScore += 50;
+      findings.push('Metadatos o patrones sugestivos de alteración o generación por plantillas falsas.');
+    }
+  } else if (!resolvedBase64 && !imageUrl) {
+    findings.push('El documento suministrado no contiene encabezados típicos de transferencias SINPE de entidades bancarias autorizadas en Costa Rica.');
     riskScore += 30;
   }
 
+  // 4. Análisis Forense Multimodal OBLIGATORIO con OPENROUTER_VISION_MODEL (Base64 o URL)
+  let provider = ocrResult.ocrUsed ? 'Tesseract.js OCR + Forense CR' : 'Motor Forense SINPE CR';
+  let visionUsed = false;
+  let aiRecommendation = null;
+
+  if (resolvedBase64 || imageUrl) {
+    const visionResult = await askOpenRouterVisionJson({
+      systemPrompt: `Eres VisionGuard AI de SafeLink Costa Rica. Realizas análisis forense visual de capturas de pantalla de comprobantes de pago SINPE Móvil (BAC, BNCR, BCR, Banco Popular, Davivienda, Promerica, Scotiabank, Wink).
+Inspecciona tipografía inconsistente, alineación de textos, ausencia de número de comprobante BCCR, sellos de fecha/hora anómalos, edición gráfica o montos alterados.
+Responde SOLO en JSON válido: {"riskScore": 0-100, "findings": ["hallazgo forense visual 1"], "recommendation": "orientación preventiva clara", "bccrCompliance": "CONFORME|PARCIAL|SOSPECHOSO"}.`,
+      userPrompt: `Archivo: ${fileName || 'comprobante-sinpe.png'}\nNotas/OCR sanitizado: ${sanitizedOcr || 'Inspeccionar directamente la imagen adjunta.'}`,
+      imageBase64: resolvedBase64,
+      imageUrl,
+      mimeType: resolvedMime
+    });
+
+    if (visionResult.usedOpenRouter && visionResult.parsed) {
+      visionUsed = true;
+      provider = `OpenRouter Vision (${visionResult.model})${ocrResult.ocrUsed ? ' + Tesseract OCR' : ''}`;
+      const aiScore = Number(visionResult.parsed.riskScore);
+      if (!Number.isNaN(aiScore)) {
+        riskScore = Math.max(riskScore, Math.min(100, Math.max(0, aiScore)));
+      }
+      if (Array.isArray(visionResult.parsed.findings)) {
+        visionResult.parsed.findings.forEach(f => {
+          if (typeof f === 'string' && f.trim() && !findings.includes(f.trim())) {
+            findings.push(f.trim());
+          }
+        });
+      }
+      if (typeof visionResult.parsed.recommendation === 'string' && visionResult.parsed.recommendation.trim()) {
+        aiRecommendation = visionResult.parsed.recommendation.trim();
+      }
+    }
+  }
+
   riskScore = Math.min(100, riskScore);
-  const verdict = riskScore > 50 ? 'POSIBLE_RIESGO' : 'SEGURO';
+  const verdict = riskScore > 65 ? 'ALTO_RIESGO' : (riskScore > 40 ? 'POSIBLE_RIESGO' : 'SEGURO');
 
   return {
     agent: 'visionGuard',
-    displayName: 'VisionGuard OCR',
+    displayName: 'VisionGuard OCR & Vision',
     status: 'SUCCESS',
+    provider,
     riskScore,
     verdict,
     findings,
-    recommendation: 'Regla de oro SafeLink: nunca entregue bienes o servicios basándose exclusivamente en capturas de pantalla. Compruebe siempre el saldo disponible en la aplicación oficial de su banco.',
+    recommendation: aiRecommendation || 'Regla de oro SafeLink: nunca entregue bienes o servicios basándose exclusivamente en capturas de pantalla. Compruebe siempre el saldo disponible en la aplicación oficial de su banco.',
     forensicChecks: {
+      visionModel: getVisionModel(),
+      visionAnalyzed: visionUsed,
+      inputSource: imageUrl ? 'IMAGE_URL' : (resolvedBase64 ? 'IMAGE_BASE64' : 'TEXT_ONLY'),
+      ocrEngine: ocrResult.ocrUsed ? 'Tesseract.js (spa+eng)' : 'Fallback sin OCR local',
+      ocrConfidence: ocrResult.confidence,
+      extractedPreview: sanitizedOcr.slice(0, 160),
       metadataIntegrity: riskScore < 40 ? 'COHERENTE' : 'SOSPECHOSO',
-      bccrCompliance: isSinpeContext ? 'PARCIAL' : 'NO_APLICA'
+      bccrCompliance: isSinpeContext || visionUsed ? 'VERIFICADO_PARCIAL' : 'NO_APLICA'
     }
   };
 }
 
-module.exports = { analyzeReceipt };
+module.exports = { analyzeReceipt, extractTextWithTesseract };

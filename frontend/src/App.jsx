@@ -51,10 +51,33 @@ export default function App() {
     { label: 'Sin alertas', value: 86 }
   ]);
 
-  // Agentes
+  // Agentes (OpenRouter Texto + Visión Base64/URL)
   const [agentInput, setAgentInput] = useState('');
+  const [receiptFile, setReceiptFile] = useState(null);
+  const [receiptImageUrl, setReceiptImageUrl] = useState('');
   const [agentLoading, setAgentLoading] = useState(false);
   const [agentResult, setAgentResult] = useState(null);
+
+  // Agente 6: SafeAssistant Chat interactivo
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatMessages, setChatMessages] = useState([
+    {
+      sender: 'bot',
+      text: 'Hola, soy SafeAssistant. Puedo orientarte 24/7 sobre estafas en SINPE Móvil, SMS falsos del Ministerio de Hacienda, suplantación bancaria o llamadas carcelarias en Costa Rica. ¿Qué deseas verificar hoy?',
+      tips: ['Nunca compartas códigos token u OTP', 'Verifica siempre en tu aplicación bancaria oficial']
+    }
+  ]);
+
+  // Agente 7: SafeCoach Educativo
+  const [coachCategory, setCoachCategory] = useState('SINPE_MOVIL');
+  const [coachScenario, setCoachScenario] = useState(null);
+  const [coachLoading, setCoachLoading] = useState(false);
+  const [coachSelectedOption, setCoachSelectedOption] = useState(null);
+
+  // Agente 8: ThreatIntel CR
+  const [threatOverview, setThreatOverview] = useState(null);
+  const [threatLoading, setThreatLoading] = useState(false);
 
   // APIs Externas Oficiales de Costa Rica (Hacienda & BCCR)
   const [haciendaCedula, setHaciendaCedula] = useState('3101012019');
@@ -119,7 +142,83 @@ export default function App() {
         .then(data => setBccrData(data))
         .catch(() => {});
     }
+
+    // Cargar SafeCoach al abrir la pantalla 29
+    if (activeScreen === '29 SafeCoach' && !coachScenario) {
+      loadCoachScenario(coachCategory);
+    }
+
+    // Cargar ThreatIntel CR al abrir la pantalla 30
+    if (activeScreen === '30 ThreatIntel' && !threatOverview) {
+      loadThreatIntel();
+    }
   }, [activeScreen]);
+
+  const loadCoachScenario = async (category) => {
+    setCoachCategory(category);
+    setCoachSelectedOption(null);
+    setCoachLoading(true);
+    try {
+      const res = await fetch(`/api/agents/coach/simulation?category=${category}`);
+      const d = await res.json();
+      if (d.success && d.data) setCoachScenario(d.data);
+    } catch {
+      // mantiene estado previo si hay fallo de red
+    } finally {
+      setCoachLoading(false);
+    }
+  };
+
+  const loadThreatIntel = async () => {
+    setThreatLoading(true);
+    try {
+      const res = await fetch('/api/agents/threat-intel/overview');
+      const d = await res.json();
+      if (d.success && d.data) setThreatOverview(d.data);
+    } catch {
+      // mantiene estado previo
+    } finally {
+      setThreatLoading(false);
+    }
+  };
+
+  const handleSendChat = async (e) => {
+    if (e) e.preventDefault();
+    const trimmed = chatInput.trim();
+    if (!trimmed) return;
+
+    const updatedHistory = [...chatMessages, { sender: 'user', text: trimmed }];
+    setChatMessages(updatedHistory);
+    setChatInput('');
+    setChatLoading(true);
+
+    try {
+      const res = await fetch('/api/agents/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: trimmed, conversationHistory: updatedHistory })
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        setChatMessages(prev => [
+          ...prev,
+          {
+            sender: 'bot',
+            text: data.data.reply,
+            tips: data.data.guidanceTips || [],
+            provider: data.data.provider
+          }
+        ]);
+      }
+    } catch {
+      setChatMessages(prev => [
+        ...prev,
+        { sender: 'bot', text: 'No se pudo conectar con SafeAssistant en este momento.', tips: [] }
+      ]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
 
   // Consulta en tiempo real de Ministerio de Hacienda
   const handleQueryHacienda = async (e) => {
@@ -241,30 +340,56 @@ export default function App() {
     }
   };
 
-  // Ejecución real de agente (RF-06 a RF-13)
+  // Ejecución real de los agentes escáner (MailGuard, LinkGuard, ScamGuard, VisionGuard, OfferGuard)
   const handleRunAgent = async (codeName) => {
     setAgentLoading(true);
     setAgentResult(null);
-
-    let type = 'TEXT_MESSAGE';
-    if (codeName.includes('mail')) type = 'EMAIL';
-    else if (codeName.includes('link')) type = 'URL';
-    else if (codeName.includes('offer')) type = 'JOB_OFFER';
-    else if (codeName.includes('vision')) type = 'IMAGE_RECEIPT';
+    const token = localStorage.getItem('safelink_token');
 
     try {
-      const res = await fetch('/api/analysis/scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type,
-          content: agentInput || 'Ejemplo de verificación preventiva para Costa Rica',
-          channel: 'WEB'
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setAgentResult(data.data);
+      if (codeName.includes('vision')) {
+        const formData = new FormData();
+        if (receiptFile) {
+          formData.append('receipt', receiptFile);
+        }
+        if (receiptImageUrl.trim()) {
+          formData.append('imageUrl', receiptImageUrl.trim());
+        }
+        if (agentInput.trim()) {
+          formData.append('simulatedText', agentInput.trim());
+        }
+
+        const res = await fetch('/api/analysis/scan-receipt', {
+          method: 'POST',
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+          body: formData
+        });
+        const data = await res.json();
+        if (data.success) {
+          setAgentResult(data.data);
+        }
+      } else {
+        let type = 'TEXT_MESSAGE';
+        if (codeName.includes('mail')) type = 'EMAIL';
+        else if (codeName.includes('link')) type = 'URL';
+        else if (codeName.includes('offer')) type = 'JOB_OFFER';
+
+        const res = await fetch('/api/analysis/scan', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({
+            type,
+            content: agentInput || 'Ejemplo de verificación preventiva para Costa Rica',
+            channel: 'WEB'
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          setAgentResult(data.data);
+        }
       }
     } catch (e) {
       setAgentResult({
@@ -1253,37 +1378,57 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 23-30 PANTALLAS DE AGENTES ESPECÍFICOS ---------------- */}
-              {['23 MailGuard', '24 LinkGuard', '25 ScamGuard', '26 VisionGuard', '27 OfferGuard', '28 SafeAssistant', '29 SafeCoach', '30 ThreatIntel'].includes(activeScreen) && (
+              {/* ---------------- 23-27 AGENTES ESCÁNER (OpenRouter Texto + Visión Base64/URL) ---------------- */}
+              {['23 MailGuard', '24 LinkGuard', '25 ScamGuard', '26 VisionGuard', '27 OfferGuard'].includes(activeScreen) && (
                 <div className="space-y-6 max-w-3xl mx-auto">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <div>
                       <h1 className="text-2xl font-bold text-text-main">{activeScreen.slice(3)}</h1>
-                      <p className="text-xs text-text-muted">Entrada del agente e inspección contextualizada</p>
+                      <p className="text-xs text-text-muted">Inspección contextualizada con IA vía OpenRouter (Costa Rica)</p>
                     </div>
                     <span className="text-xs font-mono px-3 py-1 rounded-full bg-bg-card border border-border-card text-safe">
-                      ● ACTIVO
+                      ● {activeScreen.includes('VisionGuard') ? 'OPENROUTER VISION' : 'OPENROUTER AI'}
                     </span>
                   </div>
 
                   {/* Tarjeta de Entrada del Agente */}
                   <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
                     <h3 className="text-xs font-mono font-bold text-text-muted uppercase">
-                      {activeScreen.includes('MailGuard') ? 'Correo sospechoso' :
-                        (activeScreen.includes('LinkGuard') ? 'Enlace o dominio' :
-                        (activeScreen.includes('ScamGuard') ? 'Mensaje sospechoso' :
-                        (activeScreen.includes('VisionGuard') ? 'Captura de pantalla' :
-                        (activeScreen.includes('OfferGuard') ? 'Oferta sospechosa' :
-                        (activeScreen.includes('SafeAssistant') ? 'Consulta de seguridad' :
-                        (activeScreen.includes('SafeCoach') ? 'Ejercicio de prevención' : 'ThreatIntel'))))))}
+                      {activeScreen.includes('MailGuard') ? 'Correo sospechoso (Remitente, asunto, encabezados y cuerpo)' :
+                        (activeScreen.includes('LinkGuard') ? 'Enlace o dominio sospechoso' :
+                        (activeScreen.includes('ScamGuard') ? 'Mensaje sospechoso (WhatsApp / SMS / Extorsión)' :
+                        (activeScreen.includes('VisionGuard') ? 'Captura de comprobante SINPE Móvil (PNG/JPG o URL)' : 'Oferta laboral o comercial')))}
                     </h3>
 
                     {activeScreen.includes('VisionGuard') ? (
-                      <div className="border border-dashed border-border-card rounded-xl p-8 text-center bg-bg-input">
-                        <p className="text-xs font-mono text-text-muted mb-2">Seleccionar PNG o JPG</p>
+                      <div className="space-y-3">
+                        <div className="border border-dashed border-border-card rounded-xl p-6 text-center bg-bg-input space-y-2">
+                          <p className="text-xs font-mono text-text-muted">Subir captura PNG / JPG / WEBP (se envía en Base64 al modelo de Visión)</p>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
+                            className="text-xs font-mono text-text-muted file:bg-bg-elevated file:border-0 file:rounded-lg file:px-3 file:py-1.5 file:text-xs file:text-text-main file:cursor-pointer"
+                          />
+                          {receiptFile && (
+                            <p className="text-xs font-mono text-safe pt-1">
+                              Imagen lista: {receiptFile.name} ({Math.round(receiptFile.size / 1024)} KB)
+                            </p>
+                          )}
+                        </div>
                         <input
-                          type="file"
-                          className="text-xs font-mono text-text-muted file:bg-bg-elevated file:border-0 file:rounded-lg file:px-3 file:py-1 file:text-xs file:text-text-main"
+                          type="url"
+                          value={receiptImageUrl}
+                          onChange={(e) => setReceiptImageUrl(e.target.value)}
+                          placeholder="O pega la URL directa de la imagen del comprobante (https://...)"
+                          className="w-full bg-bg-input border border-border-card rounded-xl px-4 py-2.5 text-xs font-mono text-text-main focus:outline-none focus:border-primary"
+                        />
+                        <textarea
+                          rows={2}
+                          value={agentInput}
+                          onChange={(e) => setAgentInput(e.target.value)}
+                          placeholder="(Opcional) Notas o texto del comprobante SINPE Móvil..."
+                          className="w-full bg-bg-input border border-border-card rounded-xl p-3 text-xs font-mono text-text-main focus:outline-none focus:border-primary resize-none"
                         />
                       </div>
                     ) : (
@@ -1292,12 +1437,10 @@ export default function App() {
                         value={agentInput}
                         onChange={(e) => setAgentInput(e.target.value)}
                         placeholder={
-                          activeScreen.includes('MailGuard') ? 'Pega asunto y contenido...' :
-                          (activeScreen.includes('LinkGuard') ? 'Pega el enlace sospechoso (ej: bac-actualizar.cr)...' :
+                          activeScreen.includes('MailGuard') ? 'Pega remitente, encabezados SPF/DKIM, asunto y contenido...' :
+                          (activeScreen.includes('LinkGuard') ? 'Pega el enlace sospechoso (ej: http://bac-seguridad-actualizar-cr.com)...' :
                           (activeScreen.includes('ScamGuard') ? 'Pega el mensaje recibido en WhatsApp o SMS...' :
-                          (activeScreen.includes('OfferGuard') ? 'Describe la oferta laboral recibida...' :
-                          (activeScreen.includes('SafeAssistant') ? '¿Cómo identifico un fraude?...' :
-                          (activeScreen.includes('SafeCoach') ? 'Selecciona una situación de prueba...' : 'Patrón de amenaza...')))))
+                          'Describe la oferta laboral o comercial recibida...'))
                         }
                         className="w-full bg-bg-input border border-border-card rounded-xl p-4 text-xs font-mono text-text-main focus:outline-none focus:border-primary resize-none"
                       />
@@ -1311,7 +1454,7 @@ export default function App() {
                       {agentLoading ? (
                         <>
                           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>Consultando agente...</span>
+                          <span>Analizando con OpenRouter...</span>
                         </>
                       ) : (
                         <span>Consultar agente</span>
@@ -1335,23 +1478,32 @@ export default function App() {
                             </h3>
                           </div>
                         ) : (
-                          <h3 className="text-sm font-bold text-text-main">Resultado del análisis</h3>
+                          <h3 className="text-sm font-bold text-text-main">
+                            Resultado del análisis {agentResult?.riskScore !== undefined ? `(${agentResult.verdict} · Riesgo ${agentResult.riskScore}/100)` : ''}
+                          </h3>
                         )}
                       </div>
-                      <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-full ${
-                        agentResult?.isBlocked
-                          ? 'bg-alert text-white'
-                          : 'bg-bg-elevated text-safe'
-                      }`}>
-                        {agentResult?.isBlocked ? 'ACCESO BLOQUEADO' : 'Orientación preventiva'}
-                      </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {agentResult?.provider && (
+                          <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-bg-input border border-border-card text-lavender">
+                            {agentResult.provider}
+                          </span>
+                        )}
+                        <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-full ${
+                          agentResult?.isBlocked
+                            ? 'bg-alert text-white'
+                            : 'bg-bg-elevated text-safe'
+                        }`}>
+                          {agentResult?.isBlocked ? 'ACCESO BLOQUEADO' : 'Orientación preventiva'}
+                        </span>
+                      </div>
                     </div>
 
                     {agentResult?.isBlocked && (
                       <div className="p-3.5 bg-bg-main border border-alert/40 rounded-xl space-y-1">
                         <span className="text-xs font-mono text-alert font-bold block">ESCUDO SAFELINK AI ACTIVO:</span>
                         <p className="text-xs text-text-main">
-                          Se detectó un patrón de estafa inminente. El contenido ha sido neutralizado de inmediato en el navegador para impedir que el usuario abra enlaces maliciosos, marque números de extorsión o comparta credenciales bancarias.
+                          Se detectó un patrón de estafa inminente. El contenido ha sido neutralizado de inmediato para impedir que el usuario abra enlaces maliciosos, marque números de extorsión o comparta credenciales bancarias.
                         </p>
                       </div>
                     )}
@@ -1360,25 +1512,264 @@ export default function App() {
                       <div className="p-3 bg-bg-input border border-border-card rounded-xl">
                         <span className="text-xs font-mono text-lavender block mb-1 font-bold">Indicadores identificados:</span>
                         <p className="text-xs text-text-main font-mono">
-                          {agentResult?.indicators ? agentResult.indicators.join(' • ') : '• Suplantación de identidad • Lenguaje de urgencia artificial'}
+                          {agentResult?.indicators?.length ? agentResult.indicators.join(' • ') : 'Ingrese un contenido arriba y presione "Consultar agente" para ver los hallazgos en tiempo real.'}
                         </p>
                       </div>
 
                       <div className="p-3 bg-bg-input border border-border-card rounded-xl">
-                        <span className="text-xs font-mono text-lavender block mb-1 font-bold">Explicación del resultado:</span>
+                        <span className="text-xs font-mono text-lavender block mb-1 font-bold">Explicación y recomendación preventiva:</span>
                         <p className="text-xs text-text-main">
-                          {agentResult?.summary || 'Se detectaron palabras clave de coerción y dominios no pertenecientes a registros oficiales bancarios.'}
+                          {agentResult?.summary || 'Orientación preventiva contextualizada para Costa Rica.'}
                         </p>
                       </div>
 
-                      <div className="p-3 bg-bg-input border border-border-card rounded-xl">
-                        <span className="text-xs font-mono text-safe block mb-1 font-bold">Recomendaciones de seguridad:</span>
-                        <p className="text-xs text-text-main">
-                          No responda a este mensaje ni intente acceder a los enlaces suministrados. Llame de forma autónoma a los números oficiales de su entidad financiera.
-                        </p>
-                      </div>
+                      {agentResult?.forensicChecks && (
+                        <div className="p-3 bg-bg-input border border-border-card rounded-xl text-[11px] font-mono text-text-muted space-y-1">
+                          <span className="text-safe font-bold block">Metadatos Forenses VisionGuard:</span>
+                          <p>Modelo Visión: {agentResult.forensicChecks.visionModel} · Origen: {agentResult.forensicChecks.inputSource} · Integridad: {agentResult.forensicChecks.metadataIntegrity}</p>
+                        </div>
+                      )}
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* ---------------- 28 SAFEASSISTANT CHAT (OpenRouter Texto) ---------------- */}
+              {activeScreen === '28 SafeAssistant' && (
+                <div className="space-y-4 max-w-3xl mx-auto">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <h1 className="text-2xl font-bold text-text-main">SafeAssistant Chat</h1>
+                      <p className="text-xs text-text-muted">Chatbot ciudadano 24/7 conectado a OpenRouter para Costa Rica</p>
+                    </div>
+                    <span className="text-xs font-mono px-3 py-1 rounded-full bg-bg-card border border-border-card text-safe">● OPENROUTER AI</span>
+                  </div>
+
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-4 sm:p-5 space-y-3 max-h-[420px] overflow-y-auto shadow-sm">
+                    {chatMessages.map((msg, idx) => (
+                      <div key={idx} className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}>
+                        <div className={`max-w-[85%] rounded-2xl p-3.5 text-xs space-y-2 ${
+                          msg.sender === 'user'
+                            ? 'bg-primary text-white'
+                            : 'bg-bg-input border border-border-card text-text-main'
+                        }`}>
+                          <p className="leading-relaxed">{msg.text}</p>
+                          {msg.tips && msg.tips.length > 0 && (
+                            <ul className="pt-2 border-t border-border-card space-y-1 text-[11px] font-mono text-lavender">
+                              {msg.tips.map((tip, tIdx) => (
+                                <li key={tIdx}>• {tip}</li>
+                              ))}
+                            </ul>
+                          )}
+                          {msg.provider && (
+                            <span className="block text-[10px] font-mono text-text-muted pt-1">{msg.provider}</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <form onSubmit={handleSendChat} className="flex gap-2">
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="Pregunta sobre SINPE Móvil, Hacienda, llamadas carcelarias o bancos de CR..."
+                      className="flex-1 bg-bg-card border border-border-card rounded-xl px-4 py-2.5 text-xs font-mono text-text-main focus:outline-none focus:border-primary"
+                    />
+                    <button
+                      type="submit"
+                      disabled={chatLoading}
+                      className="px-5 py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition"
+                    >
+                      {chatLoading ? '...' : 'Enviar'}
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {/* ---------------- 29 SAFECOACH EDUCATIVO (OpenRouter Texto) ---------------- */}
+              {activeScreen === '29 SafeCoach' && (
+                <div className="space-y-6 max-w-3xl mx-auto">
+                  <div className="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                      <h1 className="text-2xl font-bold text-text-main">SafeCoach Educativo</h1>
+                      <p className="text-xs text-text-muted">Micro-cápsulas y quizzes interactivos de ciberseguridad (OpenRouter)</p>
+                    </div>
+                    <div className="flex gap-2 flex-wrap">
+                      <button
+                        onClick={() => loadCoachScenario('SINPE_MOVIL')}
+                        disabled={coachLoading}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition ${
+                          coachCategory === 'SINPE_MOVIL' ? 'bg-primary text-white border-primary' : 'bg-bg-card text-text-muted border-border-card'
+                        }`}
+                      >
+                        SINPE Móvil
+                      </button>
+                      <button
+                        onClick={() => loadCoachScenario('PHISHING_BANCARIO')}
+                        disabled={coachLoading}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition ${
+                          coachCategory === 'PHISHING_BANCARIO' ? 'bg-primary text-white border-primary' : 'bg-bg-card text-text-muted border-border-card'
+                        }`}
+                      >
+                        Phishing Bancario
+                      </button>
+                      <button
+                        onClick={() => loadCoachScenario('ESTAFA_HACIENDA')}
+                        disabled={coachLoading}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-mono border transition ${
+                          coachCategory === 'ESTAFA_HACIENDA' ? 'bg-primary text-white border-primary' : 'bg-bg-card text-text-muted border-border-card'
+                        }`}
+                      >
+                        Hacienda CR
+                      </button>
+                    </div>
+                  </div>
+
+                  {coachLoading ? (
+                    <div className="p-6 bg-bg-card border border-border-card rounded-2xl text-center text-xs font-mono text-lavender">
+                      Generando micro-cápsula y quiz con OpenRouter...
+                    </div>
+                  ) : coachScenario?.scenario ? (
+                    <div className="bg-bg-card border border-border-card rounded-2xl p-6 space-y-5 shadow-sm">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <span className="text-xs font-mono text-lavender font-bold uppercase">Micro-cápsula y Escenario</span>
+                        {coachScenario.provider && (
+                          <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-bg-input border border-border-card text-lavender">
+                            {coachScenario.provider}
+                          </span>
+                        )}
+                      </div>
+
+                      {coachScenario.scenario.microCapsule && (
+                        <div className="p-3.5 rounded-xl bg-bg-elevated border border-primary/30 text-xs text-text-main">
+                          <span className="font-mono text-[11px] font-bold text-lavender block mb-1">💡 CÁPSULA PREVENTIVA:</span>
+                          {coachScenario.scenario.microCapsule}
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        <h2 className="text-lg font-bold text-text-main">{coachScenario.scenario.title}</h2>
+                        <p className="text-xs text-text-muted leading-relaxed">{coachScenario.scenario.context}</p>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {coachScenario.scenario.options.map((opt) => {
+                          const isSelected = coachSelectedOption?.id === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              onClick={() => setCoachSelectedOption(opt)}
+                              className={`w-full text-left p-4 rounded-xl border text-xs transition ${
+                                isSelected
+                                  ? (opt.isSecure ? 'bg-safe/10 border-safe text-text-main' : 'bg-alert/10 border-alert text-text-main')
+                                  : 'bg-bg-input border-border-card text-text-main hover:border-primary'
+                              }`}
+                            >
+                              <span className="font-mono font-bold text-lavender mr-2">[{opt.id}]</span>
+                              {opt.text}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {coachSelectedOption && (
+                        <div className={`p-4 rounded-xl border text-xs space-y-2 ${
+                          coachSelectedOption.isSecure
+                            ? 'bg-safe/10 border-safe/40 text-safe'
+                            : 'bg-alert/10 border-alert/40 text-alert'
+                        }`}>
+                          <p className="font-bold">{coachSelectedOption.feedback}</p>
+                          <p className="text-text-main font-mono text-[11px] pt-1 border-t border-border-card">
+                            Táctica analizada: {coachScenario.scenario.tacticAnalysis}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              )}
+
+              {/* ---------------- 30 THREATINTEL CR (OpenRouter + IoCs Costa Rica) ---------------- */}
+              {activeScreen === '30 ThreatIntel' && (
+                <div className="space-y-6 max-w-3xl mx-auto">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <h1 className="text-2xl font-bold text-text-main">ThreatIntel CR</h1>
+                      <p className="text-xs text-text-muted">Monitoreo de IoCs y síntesis ejecutiva con OpenRouter para Costa Rica</p>
+                    </div>
+                    <button
+                      onClick={loadThreatIntel}
+                      disabled={threatLoading}
+                      className="text-xs font-mono px-3 py-1 rounded-full bg-bg-card border border-border-card text-safe hover:border-primary transition"
+                    >
+                      {threatLoading ? 'Actualizando...' : '● ACTUALIZAR'}
+                    </button>
+                  </div>
+
+                  {threatOverview?.data ? (
+                    <>
+                      <div className="bg-bg-card border border-primary/40 rounded-2xl p-5 space-y-2 shadow-sm">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <span className="text-xs font-mono font-bold text-lavender uppercase">Síntesis de Inteligencia IA (Costa Rica)</span>
+                          {threatOverview.provider && (
+                            <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-bg-input border border-border-card text-lavender">
+                              {threatOverview.provider}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-text-main leading-relaxed">{threatOverview.data.aiSummary}</p>
+                        {threatOverview.data.recommendedCitizenAlert && (
+                          <p className="text-xs font-mono text-safe pt-2 border-t border-border-card">
+                            Alerta prioritaria: {threatOverview.data.recommendedCitizenAlert}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div className="bg-bg-card border border-border-card rounded-2xl p-4">
+                          <span className="text-xs font-mono text-text-muted">Escaneos hoy</span>
+                          <p className="text-2xl font-bold font-mono text-lavender">{threatOverview.data.totalScansToday}</p>
+                        </div>
+                        <div className="bg-bg-card border border-border-card rounded-2xl p-4">
+                          <span className="text-xs font-mono text-text-muted">Alertas activas CR</span>
+                          <p className="text-2xl font-bold font-mono text-alert">{threatOverview.data.crCommunityAlertsActive}</p>
+                        </div>
+                        <div className="bg-bg-card border border-border-card rounded-2xl p-4">
+                          <span className="text-xs font-mono text-text-muted">IoCs monitoreados</span>
+                          <p className="text-2xl font-bold font-mono text-safe">{threatOverview.data.latestIoCs?.length || 0}</p>
+                        </div>
+                      </div>
+
+                      <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-3">
+                        <h3 className="text-xs font-mono font-bold text-lavender uppercase">Vectores predominantes e IoCs activos</h3>
+                        {(threatOverview.data.topThreatsCR || []).map((t, i) => (
+                          <div key={i} className="space-y-1">
+                            <div className="flex justify-between text-xs font-mono">
+                              <span className="text-text-main">{t.category}</span>
+                              <span className="text-lavender font-bold">{t.percentage}% ({t.trend})</span>
+                            </div>
+                            <div className="h-2 bg-bg-input rounded-full overflow-hidden">
+                              <div className="h-full bg-gradient-to-r from-primary to-lavender" style={{ width: `${t.percentage}%` }}></div>
+                            </div>
+                          </div>
+                        ))}
+                        <div className="pt-3 border-t border-border-card space-y-2 font-mono text-xs">
+                          {(threatOverview.data.latestIoCs || []).map((ioc, idx) => (
+                            <div key={idx} className="p-2.5 bg-bg-input border border-border-card rounded-xl flex items-center justify-between gap-2">
+                              <span className="truncate"><strong className="text-lavender">[{ioc.type}]</strong> {ioc.value}</span>
+                              <span className="text-[10px] px-2 py-0.5 rounded bg-alert/20 text-alert font-bold shrink-0">{ioc.severity}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="p-6 bg-bg-card border border-border-card rounded-2xl text-center text-xs font-mono text-text-muted">
+                      Cargando ThreatIntel CR...
+                    </div>
+                  )}
                 </div>
               )}
 

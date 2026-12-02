@@ -77,6 +77,7 @@ async function scan(req, res) {
         agentResult = await analyzeMail({
           from: extra?.from || '',
           subject: extra?.subject || '',
+          headers: extra?.headers || '',
           body: sanitizedContent
         });
         break;
@@ -152,6 +153,7 @@ async function scan(req, res) {
         : agentResult.recommendation,
       indicators: agentResult.findings,
       agentUsed: agentResult.displayName,
+      provider: agentResult.provider || 'OpenRouter / CR Engine',
       createdAt: new Date().toISOString()
     };
 
@@ -176,18 +178,28 @@ async function scanReceipt(req, res) {
   try {
     const file = req.file;
     const simulatedText = req.body.simulatedText || '';
+    const imageBase64 = req.body.imageBase64 || '';
+    const imageUrl = req.body.imageUrl || '';
 
     const agentResult = await analyzeReceipt({
       fileBuffer: file ? file.buffer : null,
-      fileName: file ? file.originalname : 'captura-sinpe.jpg',
+      fileName: file ? file.originalname : (imageUrl ? 'comprobante-url.png' : 'captura-sinpe.jpg'),
+      mimeType: file ? file.mimetype : 'image/png',
+      imageBase64,
+      imageUrl,
       simulatedText
     });
+
+    const isBlocked = agentResult.riskScore >= 65 || agentResult.verdict === 'ALTO_RIESGO';
+    const inputLabel = file
+      ? `${file.originalname} (${Math.round(file.size / 1024)} KB)`
+      : (imageUrl ? `Imagen URL: ${imageUrl.slice(0, 120)}` : (imageBase64 ? 'Comprobante SINPE (Base64)' : 'Comprobante SINPE Móvil adjunto'));
 
     const newRequest = await AnalysisRequest.create({
       userId: req.user ? req.user.id : null,
       channel: 'WEB',
       targetType: 'IMAGE_RECEIPT',
-      redactedInput: file ? file.originalname : 'Comprobante SINPE Móvil adjunto',
+      redactedInput: inputLabel,
       status: 'COMPLETED'
     });
 
@@ -205,12 +217,14 @@ async function scanReceipt(req, res) {
       id: `ANL-${newRequest.id}`,
       userId: req.user ? req.user.id : null,
       targetType: 'IMAGE_RECEIPT',
-      redactedInput: file ? file.originalname : 'Comprobante SINPE Móvil adjunto',
+      redactedInput: inputLabel,
       riskScore: agentResult.riskScore,
       verdict: agentResult.verdict,
+      isBlocked,
       summary: agentResult.recommendation,
       indicators: agentResult.findings,
       agentUsed: agentResult.displayName,
+      provider: agentResult.provider || 'VisionGuard OpenRouter Vision',
       forensicChecks: agentResult.forensicChecks,
       createdAt: new Date().toISOString()
     };
