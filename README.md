@@ -20,7 +20,7 @@ SafeLink AI es una plataforma web integral de ciberdefensa ciudadana y prevenci�
 | 9 | **Consumo de al menos una API externa real (Hacienda o BCCR)** | ✅ Cumplido | `backend/src/services/externalService.js` consumiendo en vivo el **Ministerio de Hacienda (ATV)** y el **BCCR (Tipo de Cambio)**. |
 | 10 | **3 workflows de n8n que repliquen procesos del sistema** | ✅ Cumplido | `backend/n8n-workflows/`: Alertas críticas, consolidación semanal y gobernanza/bajas de datos. |
 | 11 | **Login y registro (o registro interno en intranet)** | ✅ Cumplido | Pantallas `01 Login`, `02 Registro`, `03 Recuperación` con consentimiento Ley 8968 y auditoría. |
-| 12 | **Pruebas unitarias con Jest** | ✅ Cumplido | `backend/tests/`: 16 pruebas automatizadas aprobadas (Auth, RBAC, APIs Externas y Agentes). |
+| 12 | **Pruebas unitarias con Jest** | ✅ Cumplido | `backend/tests/`: 21 pruebas automatizadas aprobadas (Auth, RBAC, APIs Externas, Agentes, OpenRouter, OCR y VirusTotal v3). |
 | 13 | **GitHub con uso de ramas y pull requests** | ✅ Cumplido | Flujo GitFlow con ramas `main`, `develop` y `feature/academic-deliverables`. |
 | 14 | **Política de privacidad, términos y condiciones y eliminación de datos** | ✅ Cumplido | Pantallas 18, 19, 20, 21, 22 y endpoints de derecho al olvido y anonimización según Ley 8968. |
 
@@ -142,4 +142,4 @@ El proyecto cuenta con un conjunto de pruebas automatizadas con Jest que validan
 cd backend
 npm test
 ```
-*Resultado: 4 Suites de prueba aprobadas, 16 tests pasando exitosamente.*
+*Resultado: 5 Suites de prueba aprobadas, 21 tests pasando exitosamente (incluyendo OpenRouter AI, Tesseract.js OCR y VirusTotal API v3).*

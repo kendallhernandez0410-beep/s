@@ -1,7 +1,17 @@
+const { Op } = require('sequelize');
 const { redactPII } = require('../utils/piiRedactor');
-const { AnalysisRequest, AnalysisResult, CommunityAlert, AuditLog, User } = require('../models');
+const {
+  AnalysisRequest,
+  AnalysisResult,
+  CommunityAlert,
+  AuditLog,
+  User,
+  SecurityReport,
+  UserConsent,
+  SystemAgent
+} = require('../models');
 
-// Importar los agentes especializados
+// Importar los agentes especializados conectados a OpenRouter
 const { analyzeLink } = require('../services/agents/linkGuard');
 const { analyzeMail } = require('../services/agents/mailGuard');
 const { analyzeScamText } = require('../services/agents/scamGuard');
@@ -9,51 +19,116 @@ const { analyzeReceipt } = require('../services/agents/visionGuard');
 const { analyzeJobOffer } = require('../services/agents/offerGuard');
 
 /**
- * Obtener métricas dinámicas para el dashboard según el rol
+ * Calcula actividad real de los últimos 7 días en MySQL
+ */
+async function buildWeeklyActivity() {
+  const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  const now = new Date();
+  const sevenDaysAgo = new Date(now);
+  sevenDaysAgo.setDate(now.getDate() - 6);
+  sevenDaysAgo.setHours(0, 0, 0, 0);
+
+  const recentRequests = await AnalysisRequest.findAll({
+    where: {
+      created_at: { [Op.gte]: sevenDaysAgo }
+    },
+    attributes: ['id', 'created_at']
+  });
+
+  const buckets = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    buckets.push({
+      dateKey: key,
+      day: dayNames[d.getDay()],
+      count: 0
+    });
+  }
+
+  recentRequests.forEach(reqItem => {
+    const rawDate = reqItem.get('created_at') || reqItem.createdAt;
+    if (!rawDate) return;
+    const key = new Date(rawDate).toISOString().slice(0, 10);
+    const bucket = buckets.find(b => b.dateKey === key);
+    if (bucket) bucket.count += 1;
+  });
+
+  const maxCount = Math.max(...buckets.map(b => b.count), 1);
+
+  return buckets.map(b => ({
+    day: b.day,
+    date: b.dateKey,
+    count: b.count,
+    heightPx: b.count > 0 ? Math.max(24, Math.round((b.count / maxCount) * 130)) : 18
+  }));
+}
+
+/**
+ * Obtener métricas dinámicas reales desde MySQL según el rol
  */
 async function getDashboardMetrics(req, res) {
   try {
     const role = req.user?.role || req.query.role || 'ROLE_USER';
 
-    let metric1 = { label: 'Análisis', value: 128 };
-    let metric2 = { label: 'Alertas', value: 34 };
-    let metric3 = { label: 'Sin alertas', value: 86 };
+    let metric1 = { label: 'Análisis', value: 0 };
+    let metric2 = { label: 'Alertas', value: 0 };
+    let metric3 = { label: 'Sin alertas', value: 0 };
 
     if (role === 'ROLE_SECURITY_ANALYST') {
-      const repTotal = 128;
-      metric1 = { label: 'Incidentes', value: repTotal };
-      metric2 = { label: 'Pendientes', value: 34 };
-      metric3 = { label: 'Validados', value: 86 };
+      const totalReports = await SecurityReport.count();
+      const pendingReports = await SecurityReport.count({
+        where: { status: { [Op.in]: ['RECIBIDO', 'EN_REVISION'] } }
+      });
+      const validatedReports = await SecurityReport.count({
+        where: { status: 'CONFIRMADO' }
+      });
+      metric1 = { label: 'Incidentes', value: totalReports };
+      metric2 = { label: 'Pendientes', value: pendingReports };
+      metric3 = { label: 'Validados', value: validatedReports };
     } else if (role === 'ROLE_ADMIN') {
       const usersTotal = await User.count();
-      metric1 = { label: 'Usuarios', value: usersTotal || 128 };
-      metric2 = { label: 'Agentes', value: 8 };
-      metric3 = { label: 'Servicios', value: 86 };
+      const agentsTotal = await SystemAgent.count({ where: { status: 'ACTIVO' } });
+      const activeAlerts = await CommunityAlert.count({ where: { isActive: true } });
+      metric1 = { label: 'Usuarios', value: usersTotal };
+      metric2 = { label: 'Agentes activos', value: agentsTotal || 8 };
+      metric3 = { label: 'Alertas activas', value: activeAlerts };
     } else if (role === 'ROLE_AUDITOR') {
       const auditTotal = await AuditLog.count();
-      metric1 = { label: 'Eventos', value: auditTotal || 128 };
-      metric2 = { label: 'Consentimientos', value: 34 };
-      metric3 = { label: 'Solicitudes', value: 86 };
+      const consentsTotal = await UserConsent.count({ where: { granted: true } });
+      const deletionTotal = await AuditLog.count({ where: { action: 'DATA_DELETION_REQUESTED' } });
+      metric1 = { label: 'Eventos', value: auditTotal };
+      metric2 = { label: 'Consentimientos', value: consentsTotal };
+      metric3 = { label: 'Bajas Ley 8968', value: deletionTotal };
     } else {
       const analysisTotal = await AnalysisRequest.count();
-      const alertsTotal = await CommunityAlert.count({ where: { isActive: true } });
-      metric1 = { label: 'Análisis', value: analysisTotal || 128 };
-      metric2 = { label: 'Alertas', value: alertsTotal || 34 };
-      metric3 = { label: 'Sin alertas', value: 86 };
+      const highRiskTotal = await AnalysisResult.count({
+        where: { verdict: { [Op.in]: ['ALTO_RIESGO', 'POSIBLE_RIESGO'] } }
+      });
+      const safeTotal = await AnalysisResult.count({
+        where: { verdict: 'SEGURO' }
+      });
+      metric1 = { label: 'Análisis', value: analysisTotal };
+      metric2 = { label: 'Alertas', value: highRiskTotal };
+      metric3 = { label: 'Sin alertas', value: safeTotal };
     }
+
+    const weeklyActivity = await buildWeeklyActivity();
 
     res.json({
       success: true,
       role,
-      metrics: [metric1, metric2, metric3]
+      metrics: [metric1, metric2, metric3],
+      weeklyActivity
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Error al obtener métricas mediante Sequelize.' });
+    res.status(500).json({ success: false, message: 'Error al obtener métricas mediante Sequelize.', error: err.message });
   }
 }
 
 /**
- * Escaneo y análisis preventivo de amenazas digitales
+ * Escaneo y análisis preventivo de amenazas digitales (OpenRouter + Heurísticas CR)
  */
 async function scan(req, res) {
   try {
@@ -97,11 +172,9 @@ async function scan(req, res) {
         agentResult = await analyzeScamText({ messageText: sanitizedContent });
     }
 
-    // Evaluación de Bloqueo Activo (Shield Protector)
     const isBlocked = agentResult.riskScore >= 65 || agentResult.verdict === 'ALTO_RIESGO';
     const actionTaken = isBlocked ? 'BLOQUEADO_PREVENTIVAMENTE' : 'PERMITIDO';
 
-    // Persistir con Sequelize en 3FN
     const newRequest = await AnalysisRequest.create({
       userId: req.user ? req.user.id : null,
       channel: channel || 'WEB',
@@ -123,7 +196,6 @@ async function scan(req, res) {
       crContextApplied: true
     });
 
-    // Auditoría si la amenaza fue bloqueada
     if (isBlocked) {
       await AuditLog.create({
         userId: req.user ? req.user.id : null,
@@ -148,7 +220,7 @@ async function scan(req, res) {
       verdict: agentResult.verdict,
       isBlocked,
       actionTaken,
-      summary: isBlocked 
+      summary: isBlocked
         ? `🚨 AMENAZA BLOQUEADA: SafeLink AI ha interceptado este contenido y bloqueado su ejecución para proteger su seguridad. ${agentResult.recommendation}`
         : agentResult.recommendation,
       indicators: agentResult.findings,
@@ -172,7 +244,7 @@ async function scan(req, res) {
 }
 
 /**
- * Escaneo forense de comprobante SINPE Móvil
+ * Escaneo forense de comprobante SINPE Móvil (OpenRouter Vision Base64/URL + Tesseract OCR)
  */
 async function scanReceipt(req, res) {
   try {
@@ -224,7 +296,7 @@ async function scanReceipt(req, res) {
       summary: agentResult.recommendation,
       indicators: agentResult.findings,
       agentUsed: agentResult.displayName,
-      provider: agentResult.provider || 'VisionGuard OpenRouter Vision',
+      provider: agentResult.provider || 'OpenRouter Vision / CR Engine',
       forensicChecks: agentResult.forensicChecks,
       createdAt: new Date().toISOString()
     };
@@ -244,14 +316,14 @@ async function scanReceipt(req, res) {
 }
 
 /**
- * Obtener historial de análisis
+ * Obtener historial de análisis desde MySQL
  */
 async function getHistory(req, res) {
   try {
     const requests = await AnalysisRequest.findAll({
       include: [{ model: AnalysisResult, as: 'result' }],
-      order: [['createdAt', 'DESC']],
-      limit: 20
+      order: [['created_at', 'DESC']],
+      limit: 50
     });
 
     const formatted = requests.map(r => ({
@@ -262,7 +334,7 @@ async function getHistory(req, res) {
       verdict: r.result?.verdict || 'SEGURO',
       summary: r.result?.summary || 'Orientación preventiva registrada.',
       indicators: r.result?.indicatorsFound || [],
-      createdAt: r.createdAt
+      createdAt: r.get('created_at') || r.createdAt
     }));
 
     res.json({ success: true, data: formatted });

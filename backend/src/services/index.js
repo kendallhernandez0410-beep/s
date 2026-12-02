@@ -1,7 +1,7 @@
 /**
  * SafeLink AI - Services Index
- * Exposición centralizada de los 8 Agentes de Inteligencia Artificial conectados a OpenRouter
- * y servicios de integración con APIs externas oficiales de Costa Rica.
+ * Exposición centralizada de los 8 Agentes de Inteligencia Artificial conectados a OpenRouter,
+ * VirusTotal API v3, Tesseract OCR y APIs externas oficiales de Costa Rica (Hacienda y BCCR).
  */
 
 const { analyzeMail } = require('./agents/mailGuard');
@@ -20,6 +20,7 @@ const {
   getTextModel,
   getVisionModel
 } = require('./openRouterService');
+const virusTotalService = require('./virusTotalService');
 const { consultarHaciendaCedula, obtenerTipoCambioBCCR } = require('./externalService');
 
 module.exports = {
@@ -41,6 +42,7 @@ module.exports = {
     getVisionModel
   },
   external: {
+    virusTotalService,
     consultarHaciendaCedula,
     obtenerTipoCambioBCCR
   }

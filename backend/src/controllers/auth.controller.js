@@ -163,10 +163,10 @@ async function logout(req, res) {
     const jti = req.user ? req.user.jti : null;
     const exp = req.user ? req.user.exp : null;
 
-    if (jti) {
+    if (jti && req.user) {
       await BlacklistedToken.create({
-        jti,
-        token: token ? token.slice(-20) : 'unknown',
+        tokenJti: jti,
+        userId: req.user.id,
         expiresAt: exp ? new Date(exp * 1000) : new Date(Date.now() + 30 * 60 * 1000)
       });
     }
