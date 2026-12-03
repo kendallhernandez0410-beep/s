@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeLink Shield CR</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <span class="logo">🛡️</span>
+        <div>
+          <h1>SafeLink Shield</h1>
+          <p>Antes de confiar, verifica · CR</p>
+        </div>
+      </div>
+      <span id="status-badge" class="badge offline">● VERIFICANDO</span>
+    </header>
+
+    <section class="card">
+      <button id="btn-scan-tab" class="btn-primary">
+        🔍 Escanear página actual
+      </button>
+      <p id="current-url" class="url-preview">Cargando pestaña activa...</p>
+    </section>
+
+    <section class="card">
+      <label for="scam-input" class="label">Analizar mensaje (WhatsApp / SMS / Correo)</label>
+      <textarea id="scam-input" rows="3" placeholder="Pega aquí un mensaje sospechoso de SINPE, Hacienda o banco..."></textarea>
+      <button id="btn-scan-text" class="btn-secondary">
+        ⚡ Analizar y bloquear si es estafa
+      </button>
+    </section>
+
+    <section id="result-box" class="result hidden">
+      <div class="result-header">
+        <span id="result-verdict" class="verdict"></span>
+        <span id="result-score" class="score"></span>
+      </div>
+      <p id="result-summary" class="summary"></p>
+      <ul id="result-indicators" class="indicators"></ul>
+    </section>
+
+    <footer class="footer">
+      <a href="http://localhost:5173" target="_blank">Abrir SafeLink AI</a>
+      <span>·</span>
+      <a href="http://localhost:5000/api-docs" target="_blank">API Swagger</a>
+    </footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
