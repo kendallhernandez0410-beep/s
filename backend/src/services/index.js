@@ -12,6 +12,7 @@ const { analyzeJobOffer } = require('./agents/offerGuard');
 const { handleChat } = require('./agents/safeAssistant');
 const { getSimulationScenario } = require('./agents/safeCoach');
 const { getThreatOverview } = require('./agents/threatIntel');
+const { generateDocumentationReport } = require('./agents/docGenAgent');
 
 const {
   askOpenRouter,
@@ -32,7 +33,8 @@ module.exports = {
     offerGuard: { analyzeJobOffer },
     safeAssistant: { handleChat },
     safeCoach: { getSimulationScenario },
-    threatIntel: { getThreatOverview }
+    threatIntel: { getThreatOverview },
+    safeDocAI: { generateDocumentationReport }
   },
   ai: {
     askOpenRouter,

@@ -1,6 +1,12 @@
 const { z } = require('zod');
 const { SecurityReport, AuditLog } = require('../models');
 const { redactPII } = require('../utils/piiRedactor');
+const { generateDocumentationReport } = require('../services/agents/docGenAgent');
+
+const generateDocSchema = z.object({
+  reportType: z.enum(['EJECUTIVO_CIBERSEGURIDAD', 'INCIDENTES_Y_REPORTES', 'AUDITORIA_LEY_8968']).optional(),
+  customNotes: z.string().max(600, 'Las notas no deben superar los 600 caracteres').optional()
+});
 
 const createReportSchema = z.object({
   incidentType: z.string().min(3, 'Tipo de incidente requerido'),
@@ -140,10 +146,51 @@ async function updateReportStatus(req, res) {
   }
 }
 
+/**
+ * Genera documentación automática con IA (SafeDoc AI + OpenRouter + MySQL)
+ */
+async function generateAiDocumentation(req, res) {
+  try {
+    const { reportType = 'EJECUTIVO_CIBERSEGURIDAD', customNotes = '' } = req.body || {};
+
+    const doc = await generateDocumentationReport({
+      reportType,
+      customNotes,
+      authorName: req.user?.fullName || 'Usuario SafeLink AI',
+      authorRole: req.user?.role || 'ROLE_USER'
+    });
+
+    await AuditLog.create({
+      userId: req.user ? req.user.id : null,
+      action: 'AI_DOCUMENTATION_REPORT_GENERATED',
+      resourceType: 'AI_REPORT_DOC',
+      resourceId: doc.docCode,
+      details: {
+        reportType: doc.reportType,
+        provider: doc.provider
+      }
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Documentación automática generada exitosamente con IA.',
+      data: doc
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Error al generar la documentación automática con IA.',
+      error: error.message
+    });
+  }
+}
+
 module.exports = {
   createReportSchema,
   updateStatusSchema,
+  generateDocSchema,
   getReports,
   createReport,
-  updateReportStatus
+  updateReportStatus,
+  generateAiDocumentation
 };

@@ -11,6 +11,14 @@ router.get('/', reportsController.getReports);
 // Crear nuevo reporte ciudadano con validación Zod
 router.post('/', optionalToken, validateBody(reportsController.createReportSchema), reportsController.createReport);
 
+// Generar documentación automática de reportes con IA (SafeDoc AI + OpenRouter + MySQL)
+router.post(
+  '/generate-ai-doc',
+  optionalToken,
+  validateBody(reportsController.generateDocSchema),
+  reportsController.generateAiDocumentation
+);
+
 // Actualizar estado del reporte (Exclusivo ADMIN y ANALISTA)
 router.patch(
   '/:id/status',

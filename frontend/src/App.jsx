@@ -137,6 +137,13 @@ export default function App() {
   });
   const [reportMsg, setReportMsg] = useState('');
 
+  // SafeDoc AI: Generador Automático de Documentación con IA (OpenRouter + MySQL)
+  const [aiDocType, setAiDocType] = useState('EJECUTIVO_CIBERSEGURIDAD');
+  const [aiDocNotes, setAiDocNotes] = useState('');
+  const [aiDocLoading, setAiDocLoading] = useState(false);
+  const [aiDocResult, setAiDocResult] = useState(null);
+  const [aiDocError, setAiDocError] = useState('');
+
   // Academia Digital (Pantalla 12)
   const [academyModules, setAcademyModules] = useState([]);
 
@@ -399,6 +406,109 @@ export default function App() {
     } catch {
       setReportMsg('Error al actualizar estado.');
     }
+  };
+
+  // SafeDoc AI: Generar documentación automática en Markdown desde MySQL + OpenRouter
+  const handleGenerateAiDoc = async (e) => {
+    if (e) e.preventDefault();
+    setAiDocLoading(true);
+    setAiDocError('');
+    const token = localStorage.getItem('safelink_token');
+    try {
+      const res = await fetch('/api/reports/generate-ai-doc', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          reportType: aiDocType,
+          customNotes: aiDocNotes
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        setAiDocResult(data.data);
+      } else {
+        setAiDocError(data.message || 'No se pudo generar la documentación.');
+      }
+    } catch {
+      setAiDocError('Error al conectar con el generador SafeDoc AI.');
+    } finally {
+      setAiDocLoading(false);
+    }
+  };
+
+  // Exportar documentación generada por IA en Markdown (.md)
+  const handleDownloadAiDocMarkdown = () => {
+    if (!aiDocResult?.markdown) return;
+    const blob = new Blob([aiDocResult.markdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${aiDocResult.docCode || 'SafeLink-Documentacion'}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Exportar documentación generada por IA como Word (.doc) o vista imprimible PDF
+  const buildFormattedDocHtml = (doc) => {
+    const escaped = (doc.markdown || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/^### (.*)$/gm, '<h3>$1</h3>')
+      .replace(/^## (.*)$/gm, '<h2>$1</h2>')
+      .replace(/^# (.*)$/gm, '<h1>$1</h1>')
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`(.*?)`/g, '<code>$1</code>')
+      .replace(/\n/g, '<br/>');
+
+    return `<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>${doc.docCode} - ${doc.title}</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #181126; max-width: 820px; margin: 32px auto; line-height: 1.6; padding: 0 20px; }
+  h1 { color: #7E22CE; border-bottom: 2px solid #A855F7; padding-bottom: 8px; }
+  h2 { color: #581C87; margin-top: 24px; }
+  h3 { color: #6B21A8; }
+  code { background: #F3E8FF; padding: 2px 5px; border-radius: 4px; font-family: Consolas, monospace; }
+  .meta { font-size: 12px; color: #6B7280; margin-bottom: 18px; }
+</style>
+</head>
+<body>
+  <div class="meta">SafeLink AI · Documentación Automática (${doc.provider}) · Código: ${doc.docCode}</div>
+  <div>${escaped}</div>
+</body>
+</html>`;
+  };
+
+  const handleDownloadAiDocWord = () => {
+    if (!aiDocResult) return;
+    const html = buildFormattedDocHtml(aiDocResult);
+    const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${aiDocResult.docCode || 'SafeLink-Reporte'}.doc`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handlePrintAiDocPdf = () => {
+    if (!aiDocResult) return;
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (!win) return;
+    win.document.write(buildFormattedDocHtml(aiDocResult));
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 300);
   };
 
   // Descarga real del informe preventivo en archivo .txt
@@ -1435,12 +1545,122 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 13 REPORTES CIUDADANOS (CRUD MySQL) ---------------- */}
+              {/* ---------------- 13 REPORTES CIUDADANOS + GENERADOR DE DOCUMENTACIÓN IA ---------------- */}
               {activeScreen === '13 Reportes' && (
                 <div className="space-y-6">
                   <div>
-                    <h1 className="text-2xl font-bold text-text-main">Reportes ciudadanos</h1>
-                    <p className="text-xs text-text-muted">Registro comunitario de intentos de fraude con persistencia real en MySQL</p>
+                    <h1 className="text-2xl font-bold text-text-main">Reportes y Documentación Automática IA</h1>
+                    <p className="text-xs text-text-muted">Registro de incidentes en MySQL y generación automática de informes con SafeDoc AI (OpenRouter)</p>
+                  </div>
+
+                  {/* TARJETA SAFEDOC AI: GENERADOR AUTOMÁTICO DE DOCUMENTACIÓN */}
+                  <div className="bg-bg-card border border-primary/40 rounded-2xl p-5 space-y-4 shadow-md">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-5 h-5 text-primary" />
+                        <div>
+                          <h2 className="text-sm font-bold text-text-main">SafeDoc AI · Documentación Automática</h2>
+                          <p className="text-[11px] text-text-muted">Redacta informes técnicos, ejecutivos o de auditoría Ley 8968 usando tus datos reales de MySQL</p>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-bg-elevated border border-primary/30 text-lavender font-bold">
+                        OPENROUTER AI + MYSQL
+                      </span>
+                    </div>
+
+                    <form onSubmit={handleGenerateAiDoc} className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-mono text-text-muted mb-1">Tipo de documentación a generar</label>
+                          <select
+                            value={aiDocType}
+                            onChange={(e) => setAiDocType(e.target.value)}
+                            className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs text-text-main"
+                          >
+                            <option value="EJECUTIVO_CIBERSEGURIDAD">Informe Ejecutivo de Ciberseguridad (CR)</option>
+                            <option value="INCIDENTES_Y_REPORTES">Documentación Técnica de Incidentes e IoCs</option>
+                            <option value="AUDITORIA_LEY_8968">Informe de Auditoría y Cumplimiento Ley 8968</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-mono text-text-muted mb-1">Enfoque o instrucciones (opcional)</label>
+                          <input
+                            type="text"
+                            value={aiDocNotes}
+                            onChange={(e) => setAiDocNotes(e.target.value)}
+                            placeholder="Ej: Destacar estafas SINPE Móvil y recomendaciones para pymes..."
+                            className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs text-text-main"
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={aiDocLoading}
+                        className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition flex items-center justify-center gap-2 shadow-md"
+                      >
+                        {aiDocLoading ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <span>Redactando documentación con IA...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>Generar Documentación Automática</span>
+                          </>
+                        )}
+                      </button>
+                    </form>
+
+                    {aiDocError && (
+                      <div className="p-3 rounded-xl bg-alert/10 border border-alert/30 text-alert text-xs font-mono">
+                        {aiDocError}
+                      </div>
+                    )}
+
+                    {aiDocResult && (
+                      <div className="space-y-3 pt-3 border-t border-border-card">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-mono font-bold text-safe">✓ {aiDocResult.docCode}</span>
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-bg-input border border-border-card text-lavender">
+                              {aiDocResult.provider}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={handleDownloadAiDocMarkdown}
+                              className="px-3 py-1.5 rounded-lg bg-bg-elevated border border-border-card hover:border-primary text-[11px] font-mono text-lavender flex items-center gap-1.5 transition"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>.MD</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleDownloadAiDocWord}
+                              className="px-3 py-1.5 rounded-lg bg-bg-elevated border border-border-card hover:border-primary text-[11px] font-mono text-lavender flex items-center gap-1.5 transition"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Word (.doc)</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handlePrintAiDocPdf}
+                              className="px-3 py-1.5 rounded-lg bg-primary text-[11px] font-mono font-bold text-white flex items-center gap-1.5 hover:opacity-90 transition"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Guardar PDF</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <pre className="p-4 rounded-xl bg-bg-input border border-border-card text-xs font-mono text-text-main whitespace-pre-wrap max-h-96 overflow-y-auto leading-relaxed">
+                          {aiDocResult.markdown}
+                        </pre>
+                      </div>
+                    )}
                   </div>
 
                   {reportMsg && (
