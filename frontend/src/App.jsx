@@ -14,82 +14,57 @@ export default function App() {
   const { user, login, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
 
-  // Vista activa (por defecto: 04 Dashboard usuario o 01 Login)
-  const [activeScreen, setActiveScreen] = useState('04 Dashboard usuario');
+  // Determina el dashboard exclusivo según el rol de la sesión iniciada
+  const getDashboardForRole = (role) => {
+    if (role === 'ROLE_ADMIN') return '06 Dashboard administrador';
+    if (role === 'ROLE_SECURITY_ANALYST') return '05 Dashboard analista';
+    if (role === 'ROLE_AUDITOR') return '07 Dashboard auditor';
+    return '04 Dashboard usuario';
+  };
+
+  const userDashboard = user ? getDashboardForRole(user.role) : '01 Login';
+
+  // Vista activa: si hay sesión iniciada abre su panel; si no, abre Login
+  const [activeScreen, setActiveScreen] = useState(() => (user ? getDashboardForRole(user.role) : '01 Login'));
   const [previewMode, setPreviewMode] = useState('RESPONSIVE'); // 'RESPONSIVE' | 'DESKTOP' | 'MOBILE'
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [navModalOpen, setNavModalOpen] = useState(false);
-  const [navSearch, setNavSearch] = useState('');
-
-  // Catálogo estructurado por categorías (reemplaza el <select> nativo)
-  const navGroups = [
-    {
-      title: 'Agentes Especializados de IA (8)',
-      items: [
-        { id: '23 MailGuard', label: 'MailGuard', desc: 'Correos y SPF/DKIM', icon: Mail },
-        { id: '24 LinkGuard', label: 'LinkGuard', desc: 'Phishing y URLs', icon: LinkIcon },
-        { id: '25 ScamGuard', label: 'ScamGuard', desc: 'WhatsApp / Extorsión', icon: MessageSquare },
-        { id: '26 VisionGuard', label: 'VisionGuard', desc: 'Comprobantes SINPE', icon: ImageIcon },
-        { id: '27 OfferGuard', label: 'OfferGuard', desc: 'Ofertas fraudulentas', icon: Briefcase },
-        { id: '28 SafeAssistant', label: 'SafeAssistant', desc: 'Chat preventivo 24/7', icon: Bot },
-        { id: '29 SafeCoach', label: 'SafeCoach', desc: 'Quizzes y cápsulas', icon: GraduationCap },
-        { id: '30 ThreatIntel', label: 'ThreatIntel CR', desc: 'IoCs Costa Rica', icon: ShieldAlert }
-      ]
-    },
-    {
-      title: 'Operación, Análisis y APIs CR',
-      items: [
-        { id: '08 Centro de análisis', label: 'Centro de análisis', desc: 'Escáner multivector', icon: Search },
-        { id: '09 Historial', label: 'Historial', desc: 'Registros en MySQL', icon: History },
-        { id: '10 Detalle de análisis', label: 'Detalle de análisis', desc: 'Informe y descarga', icon: FileText },
-        { id: '11 Centro de amenazas', label: 'Centro de amenazas', desc: 'Alertas comunitarias', icon: ShieldAlert },
-        { id: '13 Reportes', label: 'Reportes', desc: 'Denuncias ciudadanas', icon: AlertTriangle },
-        { id: '12 Academia digital', label: 'Academia digital', desc: 'Módulos educativos', icon: GraduationCap },
-        { id: '31 Reputación externa', label: 'Hacienda & BCCR', desc: 'APIs oficiales CR', icon: Building2 }
-      ]
-    },
-    {
-      title: 'Dashboards por Rol',
-      items: [
-        { id: '04 Dashboard usuario', label: 'Panel usuario', desc: 'Métricas personales', icon: Activity },
-        { id: '05 Dashboard analista', label: 'Panel analista', desc: 'Incidentes y revisión', icon: Eye },
-        { id: '06 Dashboard administrador', label: 'Panel administrador', desc: 'Usuarios y agentes', icon: Users },
-        { id: '07 Dashboard auditor', label: 'Panel auditor', desc: 'Auditoría y Ley 8968', icon: Shield }
-      ]
-    },
-    {
-      title: 'Gobernanza, Administración y Ley 8968',
-      items: [
-        { id: '14 Administración', label: 'Administración', desc: 'Control de usuarios', icon: Users },
-        { id: '15 Documentos RAG', label: 'Documentos RAG', desc: 'Base normativa CR', icon: Database },
-        { id: '16 Gobernanza y bitácoras', label: 'Gobernanza y bitácoras', desc: 'Políticas y logs', icon: Layers },
-        { id: '17 Perfil', label: 'Mi cuenta', desc: 'Datos y preferencias', icon: UserCheck },
-        { id: '18 Política de privacidad', label: 'Política de privacidad', desc: 'PRODHAB / Ley 8968', icon: Lock },
-        { id: '19 Términos y condiciones', label: 'Términos y condiciones', desc: 'Uso de la plataforma', icon: FileText },
-        { id: '20 Solicitud de baja', label: 'Solicitud de baja', desc: 'Derecho al olvido', icon: AlertOctagon },
-        { id: '21 Estado de baja', label: 'Estado de baja', desc: 'Confirmación legal', icon: CheckCircle2 },
-        { id: '22 Gestión de bajas', label: 'Gestión de bajas', desc: 'Panel administrativo', icon: CheckSquare }
-      ]
-    },
-    {
-      title: 'Acceso y Seguridad',
-      items: [
-        { id: '01 Login', label: 'Iniciar sesión', desc: 'Acceso seguro JWT', icon: Lock },
-        { id: '02 Registro', label: 'Crear cuenta', desc: 'Alta con Ley 8968', icon: UserCheck },
-        { id: '03 Recuperación', label: 'Recuperar clave', desc: 'Token de un solo uso', icon: HelpCircle }
-      ]
-    }
-  ];
-
-  const getCleanScreenTitle = (screenId) => screenId.replace(/^\d+\s+/, '');
 
   const navigateTo = (screenId) => {
     setActiveScreen(screenId);
     setAgentResult(null);
-    setNavModalOpen(false);
     setMobileMenuOpen(false);
-    setNavSearch('');
   };
+
+  // Guardia estricta de sesión y autorización por rol (RBAC en interfaz)
+  useEffect(() => {
+    const publicScreens = ['01 Login', '02 Registro', '03 Recuperación', '18 Política de privacidad', '19 Términos y condiciones'];
+    if (!user) {
+      if (!publicScreens.includes(activeScreen)) {
+        setActiveScreen('01 Login');
+      }
+      return;
+    }
+
+    // Si ya inició sesión, no mezclar pantallas de Login/Registro
+    if (['01 Login', '02 Registro', '03 Recuperación'].includes(activeScreen)) {
+      setActiveScreen(getDashboardForRole(user.role));
+      return;
+    }
+
+    // Validar acceso a dashboards y módulos según el rol de la sesión
+    const role = user.role || 'ROLE_USER';
+    const isAdminOnly = ['14 Administración', '06 Dashboard administrador'].includes(activeScreen);
+    const isAuditAllowed = ['16 Gobernanza y bitácoras', '22 Gestión de bajas', '07 Dashboard auditor'].includes(activeScreen);
+    const isAnalystAllowed = ['15 Documentos RAG', '05 Dashboard analista'].includes(activeScreen);
+
+    if (isAdminOnly && role !== 'ROLE_ADMIN') {
+      setActiveScreen(getDashboardForRole(role));
+    } else if (isAuditAllowed && !['ROLE_ADMIN', 'ROLE_AUDITOR'].includes(role)) {
+      setActiveScreen(getDashboardForRole(role));
+    } else if (isAnalystAllowed && !['ROLE_ADMIN', 'ROLE_SECURITY_ANALYST'].includes(role)) {
+      setActiveScreen(getDashboardForRole(role));
+    }
+  }, [user, activeScreen]);
 
   // Estados de inputs
   const [loginEmail, setLoginEmail] = useState('admin@safelink.cr');
@@ -182,11 +157,12 @@ export default function App() {
   const [haciendaLoading, setHaciendaLoading] = useState(false);
   const [bccrData, setBccrData] = useState(null);
 
-  // Menú lateral estricto de los mockups
+  // Menú lateral exclusivo de la sesión iniciada
   const menuItems = [
-    { id: '04 Dashboard usuario', label: 'Panel principal', icon: Activity },
+    { id: userDashboard, label: 'Panel principal', icon: Activity },
     { id: '08 Centro de análisis', label: 'Nuevo análisis', icon: Search },
     { id: '23 MailGuard', label: 'Agentes IA', icon: Bot },
+    { id: '31 Reputación externa', label: 'Hacienda & BCCR', icon: Building2 },
     { id: '09 Historial', label: 'Historial', icon: History },
     { id: '11 Centro de amenazas', label: 'Amenazas', icon: ShieldAlert },
     { id: '12 Academia digital', label: 'Academia', icon: GraduationCap },
@@ -194,16 +170,32 @@ export default function App() {
     { id: '17 Perfil', label: 'Mi cuenta', icon: UserCheck }
   ];
 
-  // Catálogo completo de las 31 pantallas
-  const allScreens = [
-    '01 Login', '02 Registro', '03 Recuperación',
-    '04 Dashboard usuario', '05 Dashboard analista', '06 Dashboard administrador', '07 Dashboard auditor',
-    '08 Centro de análisis', '09 Historial', '10 Detalle de análisis', '11 Centro de amenazas',
-    '12 Academia digital', '13 Reportes', '14 Administración', '15 Documentos RAG',
-    '16 Gobernanza y bitácoras', '17 Perfil', '18 Política de privacidad', '19 Términos y condiciones',
-    '20 Solicitud de baja', '21 Estado de baja', '22 Gestión de bajas',
-    '23 MailGuard', '24 LinkGuard', '25 ScamGuard', '26 VisionGuard', '27 OfferGuard',
-    '28 SafeAssistant', '29 SafeCoach', '30 ThreatIntel', '31 Reputación externa'
+  // Módulos adicionales visibles SOLO según el rol autenticado (RBAC)
+  const roleMenuItems = [
+    ...(['ROLE_ADMIN', 'ROLE_SECURITY_ANALYST'].includes(user?.role)
+      ? [{ id: '15 Documentos RAG', label: 'Documentos RAG', icon: Database }]
+      : []),
+    ...(['ROLE_ADMIN', 'ROLE_AUDITOR'].includes(user?.role)
+      ? [
+          { id: '16 Gobernanza y bitácoras', label: 'Gobernanza y bitácoras', icon: Layers },
+          { id: '22 Gestión de bajas', label: 'Gestión de bajas', icon: CheckSquare }
+        ]
+      : []),
+    ...(user?.role === 'ROLE_ADMIN'
+      ? [{ id: '14 Administración', label: 'Administración', icon: Users }]
+      : [])
+  ];
+
+  // Pestañas internas para alternar entre los 8 Agentes IA
+  const agentTabs = [
+    { id: '23 MailGuard', label: 'MailGuard' },
+    { id: '24 LinkGuard', label: 'LinkGuard' },
+    { id: '25 ScamGuard', label: 'ScamGuard' },
+    { id: '26 VisionGuard', label: 'VisionGuard' },
+    { id: '27 OfferGuard', label: 'OfferGuard' },
+    { id: '28 SafeAssistant', label: 'SafeAssistant' },
+    { id: '29 SafeCoach', label: 'SafeCoach' },
+    { id: '30 ThreatIntel', label: 'ThreatIntel' }
   ];
 
   // Cargar métricas dinámicas y actividad semanal real desde MySQL
@@ -472,14 +464,15 @@ export default function App() {
     }
   };
 
-  // Handler Login real con MySQL
+  // Handler Login real con MySQL -> redirige al panel exclusivo del rol autenticado
   const handleLogin = async (e) => {
     e.preventDefault();
     setAuthMsg({ text: '', isError: false });
     const res = await login(loginEmail, loginPass);
     if (res.success) {
       setAuthMsg({ text: 'Acceso seguro concedido.', isError: false });
-      setTimeout(() => setActiveScreen('04 Dashboard usuario'), 400);
+      const targetDashboard = getDashboardForRole(res.user?.role);
+      setTimeout(() => setActiveScreen(targetDashboard), 300);
     } else {
       setAuthMsg({ text: res.message || 'Credenciales inválidas', isError: true });
     }
@@ -657,31 +650,21 @@ export default function App() {
   return (
     <div className="min-h-screen bg-bg-main text-text-main font-sans flex flex-col transition-colors duration-300">
       
-      {/* Barra superior moderna estilo SaaS (sin <select> nativo) */}
+      {/* Barra superior limpia (sin selectores de pantallas ni mezcla de interfaces) */}
       <header className="bg-bg-card border-b border-border-card px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs sticky top-0 z-40">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
-            onClick={() => navigateTo('04 Dashboard usuario')}
-            className="flex items-center gap-1.5 hover:opacity-85 transition shrink-0"
+            onClick={() => navigateTo(user ? userDashboard : '01 Login')}
+            className="flex items-center gap-2 hover:opacity-85 transition shrink-0"
           >
             <div className="w-7 h-7 rounded-lg bg-primary/15 border border-primary/40 flex items-center justify-center">
               <ShieldCheck className="w-4 h-4 text-primary" />
             </div>
             <span className="font-mono text-lavender font-bold tracking-tight">SAFELINK AI</span>
           </button>
-
-          {/* Botón moderno estilo Command Palette que abre el menú visual de módulos */}
-          <button
-            onClick={() => setNavModalOpen(true)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-bg-main border border-border-card hover:border-primary text-text-main transition shadow-sm max-w-[210px] sm:max-w-[290px]"
-            title="Explorar todos los módulos y agentes"
-          >
-            <Layers className="w-3.5 h-3.5 text-primary shrink-0" />
-            <span className="truncate font-medium text-xs">{getCleanScreenTitle(activeScreen)}</span>
-            <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-bg-elevated border border-border-card text-[10px] font-mono text-lavender ml-1 shrink-0">
-              Menú
-            </span>
-          </button>
+          <span className="hidden md:inline text-[11px] text-text-muted font-mono">
+            · Prevención de Fraudes Digitales CR
+          </span>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-2.5">
@@ -704,7 +687,7 @@ export default function App() {
             )}
           </button>
 
-          {/* Selector de Simulación de Dispositivo */}
+          {/* Selector de Vista de Dispositivo */}
           <div className="flex items-center bg-bg-main border border-border-card rounded-xl p-0.5">
             <button
               onClick={() => setPreviewMode('RESPONSIVE')}
@@ -735,101 +718,18 @@ export default function App() {
 
           <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-bg-main border border-border-card font-mono text-[11px] text-safe">
             <span className="w-2 h-2 rounded-full bg-safe animate-pulse"></span>
-            ACTIVO
+            {user ? user.role.replace('ROLE_', '') : 'ACCESO SEGURO'}
           </div>
         </div>
       </header>
-
-      {/* MODAL VISUAL MODERNO DE EXPLORACIÓN DE MÓDULOS Y AGENTES (Reemplaza el desplegable nativo) */}
-      {navModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 pt-12 sm:pt-16 overflow-y-auto"
-          onClick={() => setNavModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-3xl bg-bg-card border border-primary/40 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Cabecera con buscador en tiempo real */}
-            <div className="p-4 border-b border-border-card flex items-center gap-3 bg-bg-elevated/60">
-              <Search className="w-4 h-4 text-lavender shrink-0" />
-              <input
-                type="text"
-                autoFocus
-                value={navSearch}
-                onChange={(e) => setNavSearch(e.target.value)}
-                placeholder="Buscar módulo, agente IA (ej: VisionGuard, Hacienda, Reportes)..."
-                className="flex-1 bg-transparent text-sm text-text-main placeholder:text-text-muted focus:outline-none"
-              />
-              <button
-                onClick={() => setNavModalOpen(false)}
-                className="p-1.5 rounded-lg bg-bg-card border border-border-card text-text-muted hover:text-text-main transition"
-                title="Cerrar"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Tarjetas categorizadas limpias */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-6">
-              {navGroups.map((group) => {
-                const q = navSearch.trim().toLowerCase();
-                const filteredItems = group.items.filter(
-                  (item) =>
-                    !q ||
-                    item.label.toLowerCase().includes(q) ||
-                    item.desc.toLowerCase().includes(q) ||
-                    group.title.toLowerCase().includes(q)
-                );
-                if (filteredItems.length === 0) return null;
-
-                return (
-                  <div key={group.title} className="space-y-2.5">
-                    <h3 className="text-[11px] font-mono uppercase tracking-wider text-lavender font-bold px-1">
-                      {group.title}
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                      {filteredItems.map((item) => {
-                        const ItemIcon = item.icon;
-                        const isSelected = activeScreen === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            onClick={() => navigateTo(item.id)}
-                            className={`flex items-center gap-3 p-3 rounded-xl border text-left transition ${
-                              isSelected
-                                ? 'bg-primary/15 border-primary text-text-main shadow-sm'
-                                : 'bg-bg-input border-border-card hover:border-primary/50 hover:bg-bg-elevated text-text-main'
-                            }`}
-                          >
-                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                              isSelected ? 'bg-primary text-white' : 'bg-bg-elevated text-lavender'
-                            }`}>
-                              <ItemIcon className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold truncate">{item.label}</p>
-                              <p className="text-[10px] text-text-muted truncate">{item.desc}</p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Contenedor Adaptable y Responsivo */}
       <div className="flex-1 flex justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
         <div className={`w-full bg-bg-main flex overflow-hidden transition-all ${containerClasses()}`}>
 
-          {/* SIDEBAR (Desktop y Tablet) */}
-          {(previewMode === 'DESKTOP' || previewMode === 'RESPONSIVE') && !['01 Login', '02 Registro', '03 Recuperación'].includes(activeScreen) && (
-            <aside className={`w-64 bg-bg-card border-r border-border-card p-5 flex-col justify-between shrink-0 transition-colors ${
+          {/* SIDEBAR (Solo cuando hay sesión iniciada y en Desktop/Tablet) */}
+          {user && (previewMode === 'DESKTOP' || previewMode === 'RESPONSIVE') && !isAuthScreen && (
+            <aside className={`w-64 bg-bg-card border-r border-border-card p-5 flex-col justify-between shrink-0 transition-colors overflow-y-auto ${
               previewMode === 'RESPONSIVE' ? 'hidden md:flex' : 'flex'
             }`}>
               <div className="space-y-6">
@@ -854,18 +754,19 @@ export default function App() {
                   <nav className="space-y-1">
                     {menuItems.map((item) => {
                       const Icon = item.icon;
-                      const isActive = activeScreen.includes(item.label) || activeScreen === item.id;
+                      const isAgentGroup = item.id === '23 MailGuard' && agentTabs.some(t => t.id === activeScreen);
+                      const isActive = activeScreen === item.id || isAgentGroup;
                       return (
                         <button
                           key={item.id}
-                          onClick={() => setActiveScreen(item.id)}
+                          onClick={() => navigateTo(item.id)}
                           className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition ${
                             isActive
                               ? 'bg-bg-elevated text-lavender border border-primary/30 shadow-[0_0_10px_rgba(168,85,247,0.1)] font-semibold'
                               : 'text-text-muted hover:text-text-main hover:bg-bg-elevated'
                           }`}
                         >
-                          <Icon className="w-4 h-4 text-text-muted" />
+                          <Icon className="w-4 h-4 text-text-muted shrink-0" />
                           <span>{item.label}</span>
                         </button>
                       );
@@ -873,54 +774,42 @@ export default function App() {
                   </nav>
                 </div>
 
-                {/* Menú de Roles y Dashboards */}
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted block mb-2 px-3">
-                    DASHBOARDS & ROLES
-                  </span>
-                  <div className="grid grid-cols-2 gap-1 px-1">
-                    <button
-                      onClick={() => setActiveScreen('04 Dashboard usuario')}
-                      className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
-                        activeScreen.includes('usuario') ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
-                      }`}
-                    >
-                      • Usuario
-                    </button>
-                    <button
-                      onClick={() => setActiveScreen('05 Dashboard analista')}
-                      className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
-                        activeScreen.includes('analista') ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
-                      }`}
-                    >
-                      • Analista
-                    </button>
-                    <button
-                      onClick={() => setActiveScreen('06 Dashboard administrador')}
-                      className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
-                        activeScreen.includes('administrador') ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
-                      }`}
-                    >
-                      • Admin
-                    </button>
-                    <button
-                      onClick={() => setActiveScreen('07 Dashboard auditor')}
-                      className={`p-2 rounded-lg text-[11px] font-mono text-left transition ${
-                        activeScreen.includes('auditor') ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted hover:text-text-main'
-                      }`}
-                    >
-                      • Auditor
-                    </button>
+                {/* Módulos exclusivos del rol autenticado (RBAC) */}
+                {roleMenuItems.length > 0 && (
+                  <div>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted block mb-2 px-3">
+                      GESTIÓN ({user.role.replace('ROLE_', '')})
+                    </span>
+                    <nav className="space-y-1">
+                      {roleMenuItems.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = activeScreen === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            onClick={() => navigateTo(item.id)}
+                            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition ${
+                              isActive
+                                ? 'bg-bg-elevated text-lavender border border-primary/30 font-semibold'
+                                : 'text-text-muted hover:text-text-main hover:bg-bg-elevated'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4 text-text-muted shrink-0" />
+                            <span>{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </nav>
                   </div>
-                </div>
+                )}
               </div>
 
-              {/* Botón Salir / Login */}
+              {/* Botón Cerrar Sesión */}
               <div className="pt-4 border-t border-border-card">
                 <button
-                  onClick={() => {
-                    logout();
-                    setActiveScreen('01 Login');
+                  onClick={async () => {
+                    await logout();
+                    navigateTo('01 Login');
                   }}
                   className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-bg-main border border-border-card text-xs text-text-muted hover:text-alert hover:border-alert/40 transition"
                 >
@@ -931,8 +820,8 @@ export default function App() {
             </aside>
           )}
 
-          {/* MENU DRAWER MÓVIL (Funciona tanto en teléfonos reales como en el simulador Móvil) */}
-          {mobileMenuOpen && (
+          {/* MENU DRAWER MÓVIL (Solo cuando hay sesión iniciada) */}
+          {user && mobileMenuOpen && (
             <div className={`${isMobilePreview ? 'absolute inset-0' : 'fixed inset-0 md:hidden'} z-50 bg-black/60 backdrop-blur-sm flex`}>
               <div className="w-72 max-w-[82%] bg-bg-card border-r border-border-card p-5 flex flex-col justify-between h-full shadow-2xl overflow-y-auto">
                 <div className="space-y-5">
@@ -950,10 +839,7 @@ export default function App() {
                     {menuItems.map((item) => (
                       <button
                         key={item.id}
-                        onClick={() => {
-                          setActiveScreen(item.id);
-                          setMobileMenuOpen(false);
-                        }}
+                        onClick={() => navigateTo(item.id)}
                         className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium ${
                           activeScreen === item.id ? 'bg-bg-elevated text-lavender font-bold border border-primary/30' : 'text-text-muted hover:text-text-main'
                         }`}
@@ -964,39 +850,31 @@ export default function App() {
                     ))}
                   </nav>
 
-                  <div className="pt-2 border-t border-border-card">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted block mb-2 px-2">
-                      DASHBOARDS & ROLES
-                    </span>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {[
-                        { label: '• Usuario', screen: '04 Dashboard usuario' },
-                        { label: '• Analista', screen: '05 Dashboard analista' },
-                        { label: '• Admin', screen: '06 Dashboard administrador' },
-                        { label: '• Auditor', screen: '07 Dashboard auditor' }
-                      ].map((roleBtn) => (
+                  {roleMenuItems.length > 0 && (
+                    <div className="pt-2 border-t border-border-card space-y-1">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted block mb-1.5 px-2">
+                        GESTIÓN ({user.role.replace('ROLE_', '')})
+                      </span>
+                      {roleMenuItems.map((item) => (
                         <button
-                          key={roleBtn.screen}
-                          onClick={() => {
-                            setActiveScreen(roleBtn.screen);
-                            setMobileMenuOpen(false);
-                          }}
-                          className={`p-2 rounded-lg text-[11px] font-mono text-left ${
-                            activeScreen === roleBtn.screen ? 'bg-bg-elevated text-lavender font-bold' : 'text-text-muted'
+                          key={item.id}
+                          onClick={() => navigateTo(item.id)}
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium ${
+                            activeScreen === item.id ? 'bg-bg-elevated text-lavender font-bold border border-primary/30' : 'text-text-muted hover:text-text-main'
                           }`}
                         >
-                          {roleBtn.label}
+                          <item.icon className="w-4 h-4 shrink-0" />
+                          <span>{item.label}</span>
                         </button>
                       ))}
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 <button
-                  onClick={() => {
-                    logout();
-                    setActiveScreen('01 Login');
-                    setMobileMenuOpen(false);
+                  onClick={async () => {
+                    await logout();
+                    navigateTo('01 Login');
                   }}
                   className="mt-4 w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-bg-main border border-border-card text-xs text-alert"
                 >
@@ -1013,8 +891,8 @@ export default function App() {
             {/* Header de Vista */}
             <div className={`${isMobilePreview ? 'px-3.5 py-3' : 'p-4'} border-b border-border-card flex items-center justify-between gap-2 bg-bg-card/80 shrink-0`}>
               <div className="flex items-center gap-2 min-w-0">
-                {/* Botón Hamburguesa en Móvil real Y en simulador Móvil */}
-                {!isAuthScreen && (
+                {/* Botón Hamburguesa solo cuando hay sesión iniciada */}
+                {user && !isAuthScreen && (
                   <button
                     onClick={() => setMobileMenuOpen(true)}
                     className={`p-1.5 rounded-lg border border-border-card bg-bg-elevated text-text-main hover:border-primary transition ${
@@ -1090,11 +968,39 @@ export default function App() {
 
                     <div className="flex justify-between pt-2 text-[11px] text-text-muted font-mono">
                       <button type="button" onClick={() => setActiveScreen('03 Recuperación')} className="hover:text-lavender">
-                        Volver al acceso
+                        ¿Olvidaste tu clave?
                       </button>
                       <button type="button" onClick={() => setActiveScreen('02 Registro')} className="hover:text-lavender">
                         Crear cuenta
                       </button>
+                    </div>
+
+                    {/* Accesos rápidos de prueba por rol */}
+                    <div className="pt-3 border-t border-border-card space-y-2">
+                      <span className="block text-[10px] font-mono text-text-muted text-center">Cuentas de prueba por rol:</span>
+                      <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => { setLoginEmail('admin@safelink.cr'); setLoginPass('SafeLink2026!'); }}
+                          className="py-1.5 px-2 rounded-lg bg-bg-input border border-border-card hover:border-primary text-lavender transition"
+                        >
+                          Admin
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setLoginEmail('analyst@safelink.cr'); setLoginPass('SafeLink2026!'); }}
+                          className="py-1.5 px-2 rounded-lg bg-bg-input border border-border-card hover:border-primary text-lavender transition"
+                        >
+                          Analista
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setLoginEmail('mariana@safelink.cr'); setLoginPass('SafeLink2026!'); }}
+                          className="py-1.5 px-2 rounded-lg bg-bg-input border border-border-card hover:border-primary text-lavender transition"
+                        >
+                          Usuario
+                        </button>
+                      </div>
                     </div>
                   </form>
                 </div>
@@ -2055,7 +1961,21 @@ export default function App() {
                     <div className="pt-4 border-t border-border-card space-y-2">
                       <button
                         type="button"
-                        onClick={() => setActiveScreen('20 Solicitud de baja')}
+                        onClick={() => navigateTo('18 Política de privacidad')}
+                        className="text-xs font-mono text-lavender hover:underline block"
+                      >
+                        Política de privacidad (Ley 8968) →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('19 Términos y condiciones')}
+                        className="text-xs font-mono text-lavender hover:underline block"
+                      >
+                        Términos y condiciones →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('20 Solicitud de baja')}
                         className="text-xs font-mono text-alert hover:underline block"
                       >
                         Solicitar baja o eliminación de datos →
@@ -2115,6 +2035,25 @@ export default function App() {
                       </div>
                     )}
                   </div>
+                </div>
+              )}
+
+              {/* BARRA INTERNA DE LOS 8 AGENTES IA (Solo visible dentro del módulo de Agentes) */}
+              {agentTabs.some((t) => t.id === activeScreen) && (
+                <div className="max-w-3xl mx-auto mb-5 flex items-center gap-1.5 flex-wrap pb-3 border-b border-border-card">
+                  {agentTabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => navigateTo(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-mono border transition ${
+                        activeScreen === tab.id
+                          ? 'bg-primary text-white border-primary font-bold shadow-sm'
+                          : 'bg-bg-card text-text-muted border-border-card hover:border-primary/50 hover:text-text-main'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
               )}
 
@@ -2507,11 +2446,11 @@ export default function App() {
 
             </main>
 
-            {/* BARRA DE NAVEGACIÓN INFERIOR MÓVIL (Estilo App Nativa) */}
-            {!isAuthScreen && (
+            {/* BARRA DE NAVEGACIÓN INFERIOR MÓVIL (Solo cuando hay sesión iniciada) */}
+            {user && !isAuthScreen && (
               <nav className={`${isMobilePreview ? 'grid' : 'grid md:hidden'} grid-cols-5 border-t border-border-card bg-bg-card px-1 py-2 shrink-0`}>
                 {[
-                  { id: '04 Dashboard usuario', label: 'Inicio', icon: Activity },
+                  { id: userDashboard, label: 'Inicio', icon: Activity },
                   { id: '08 Centro de análisis', label: 'Analizar', icon: Search },
                   { id: '23 MailGuard', label: 'Agentes', icon: Bot },
                   { id: '11 Centro de amenazas', label: 'Alertas', icon: ShieldAlert },
@@ -2521,8 +2460,8 @@ export default function App() {
                   const active = activeScreen === tab.id;
                   return (
                     <button
-                      key={tab.id}
-                      onClick={() => setActiveScreen(tab.id)}
+                      key={tab.label}
+                      onClick={() => navigateTo(tab.id)}
                       className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-mono transition ${
                         active ? 'text-lavender font-bold bg-bg-elevated' : 'text-text-muted hover:text-text-main'
                       }`}
@@ -2538,9 +2477,18 @@ export default function App() {
             {/* BARRA INFERIOR / FOOTER ESCRITORIO SAFELINK AI */}
             <footer className={`${isMobilePreview ? 'hidden' : 'hidden md:flex'} border-t border-border-card px-6 py-3 bg-bg-card items-center justify-between gap-2 text-[11px] font-mono text-text-muted shrink-0`}>
               <div className="flex items-center gap-4">
-                <button onClick={() => setActiveScreen('04 Dashboard usuario')} className="hover:text-lavender">Inicio</button>
-                <button onClick={() => setActiveScreen('08 Centro de análisis')} className="hover:text-lavender">Analizar</button>
-                <button onClick={() => setActiveScreen('17 Perfil')} className="hover:text-lavender">Perfil</button>
+                {user ? (
+                  <>
+                    <button onClick={() => navigateTo(userDashboard)} className="hover:text-lavender">Inicio</button>
+                    <button onClick={() => navigateTo('08 Centro de análisis')} className="hover:text-lavender">Analizar</button>
+                    <button onClick={() => navigateTo('17 Perfil')} className="hover:text-lavender">Perfil</button>
+                  </>
+                ) : (
+                  <>
+                    <button onClick={() => navigateTo('18 Política de privacidad')} className="hover:text-lavender">Privacidad</button>
+                    <button onClick={() => navigateTo('19 Términos y condiciones')} className="hover:text-lavender">Términos</button>
+                  </>
+                )}
               </div>
               <div className="text-right">
                 SafeLink AI · Prevención de Fraudes Digitales · Costa Rica
