@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "test": "jest --detectOpenHandles --forceExit"
+    "test": "jest --detectOpenHandles --forceExit",
+    "test:watch": "jest --watch",
+    "health": "node -e \"fetch('http://localhost:5000/health').then(r=>r.json()).then(console.log)\""
   },
   "dependencies": {
     "bcrypt": "^5.1.1",
