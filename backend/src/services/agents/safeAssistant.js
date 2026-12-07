@@ -8,12 +8,15 @@ const { RagDocument } = require('../../models');
 
 async function loadRagContext() {
   try {
-    if (process.env.NODE_ENV === 'test') return '';
+    if (process.env.NODE_ENV === 'test') return { contextText: '', sources: [] };
     const docs = await RagDocument.findAll({ where: { isActive: true }, limit: 4 });
-    if (!docs || docs.length === 0) return '';
-    return docs.map((d) => `- ${d.title}: ${d.content}`).join('\n');
+    if (!docs || docs.length === 0) return { contextText: '', sources: [] };
+    return {
+      contextText: docs.map((d) => `- [${d.category}] ${d.title}: ${d.content}`).join('\n'),
+      sources: docs.map((d) => ({ id: d.id, title: d.title, category: d.category }))
+    };
   } catch {
-    return '';
+    return { contextText: '', sources: [] };
   }
 }
 
@@ -33,7 +36,7 @@ async function handleChat({ message, conversationHistory = [] }) {
   }
 
   const lower = cleanMessage.toLowerCase();
-  const ragContext = await loadRagContext();
+  const { contextText: ragContext, sources: ragSources } = await loadRagContext();
 
   // Consulta conversacional real vía OpenRouter (OPENROUTER_TEXT_MODEL)
   const aiResponse = await askOpenRouterJson({
@@ -58,6 +61,7 @@ ${ragContext ? `\nBase de conocimiento RAG Costa Rica:\n${ragContext}` : ''}
       guidanceTips: Array.isArray(aiResponse.parsed.guidanceTips)
         ? aiResponse.parsed.guidanceTips
         : ['Verifique siempre en canales oficiales.', 'Nunca comparta códigos token u OTP.'],
+      sources: ragSources,
       tone: 'Preventivo, claro y cercano',
       timestamp: new Date().toISOString()
     };
@@ -100,6 +104,7 @@ ${ragContext ? `\nBase de conocimiento RAG Costa Rica:\n${ragContext}` : ''}
     provider: 'Motor Preventivo Local CR',
     reply: response,
     guidanceTips,
+    sources: ragSources,
     tone: 'Preventivo, claro y cercano',
     timestamp: new Date().toISOString()
   };

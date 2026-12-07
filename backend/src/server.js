@@ -22,14 +22,25 @@ const academyRoutes = require('./routes/academy.routes');
 const governanceRoutes = require('./routes/governance.routes');
 const webhooksRoutes = require('./routes/webhooks.routes');
 const externalRoutes = require('./routes/external.routes');
+const workflowRoutes = require('./routes/workflowRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Middlewares globales de seguridad
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({
-  origin: '*', // Permitir conexión desde frontend Vite
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin) || origin.startsWith('chrome-extension://')) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origen no permitido por política CORS.'));
+  },
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
@@ -84,6 +95,7 @@ app.use('/api/academy', academyRoutes);
 app.use('/api/governance', governanceRoutes);
 app.use('/api/webhooks', webhooksRoutes);
 app.use('/api/external', externalRoutes);
+app.use('/api/workflows', workflowRoutes);
 
 // Manejador centralizado de errores
 app.use(errorHandler);

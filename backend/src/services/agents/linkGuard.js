@@ -2,6 +2,7 @@
 // Inspección de phishing, dominios homógrafos (typosquatting), VirusTotal v3 y razonamiento vía OpenRouter
 
 const virusTotalService = require('../virusTotalService');
+const urlhausService = require('../urlhausService');
 const { askOpenRouterJson } = require('../openRouterService');
 
 async function analyzeLink({ url }) {
@@ -33,11 +34,18 @@ async function analyzeLink({ url }) {
     findings.push('La dirección redirige a una dirección IP numérica directa en lugar de un dominio registrado formalmente.');
   }
 
-  // 2. Correlación de reputación con VirusTotal v3 / IoCs locales
-  const vtResult = await virusTotalService.checkUrl(rawUrl);
+  // 2. Correlación de reputación con VirusTotal v3 + URLhaus (abuse.ch)
+  const [vtResult, urlhausResult] = await Promise.all([
+    virusTotalService.checkUrl(rawUrl),
+    urlhausService.checkUrl(rawUrl)
+  ]);
   if (vtResult.positives > 0) {
     riskScore += Math.min(50, vtResult.positives * 2);
     findings.push(...vtResult.details);
+  }
+  if (urlhausResult.threatDetected) {
+    riskScore += 55;
+    findings.push(...urlhausResult.details);
   }
 
   // 3. Detección de caracteres homógrafos y Typosquatting bancario de Costa Rica (solo sobre hostname real)
@@ -135,7 +143,11 @@ Responde SOLO en JSON válido: {"riskScore": 0-100, "findings": ["indicador téc
     recommendation: aiRecommendation || (riskScore > 20
       ? 'Orientación preventiva: evite hacer clic en este enlace y nunca digite números de cédula, pines o contraseñas en esta página.'
       : 'El dominio evaluado no presenta indicadores de riesgo conocidos en este momento.'),
-    vtScans: vtResult.totalScans
+    vtScans: vtResult.totalScans,
+    externalThreatIntel: {
+      urlhausStatus: urlhausResult.status,
+      checkedAt: urlhausResult.checkedAt
+    }
   };
 }
 

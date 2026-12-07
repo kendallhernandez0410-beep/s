@@ -13,6 +13,7 @@ const {
   SystemAgent
 } = require('../models');
 const { store, isDbUnavailableError, nextId, addAuditLog } = require('../services/demoStore');
+const { dispatchWorkflow } = require('../services/n8nService');
 
 // Importar los agentes especializados conectados a OpenRouter
 const { analyzeLink } = require('../services/agents/linkGuard');
@@ -345,6 +346,28 @@ async function scan(req, res) {
       message: 'Análisis preventivo completado con éxito.',
       data: report
     });
+
+    // Disparar Workflow 2 (Alertas inteligentes) en segundo plano
+    dispatchWorkflow({
+      workflowKey: 'SECURITY_ALERT',
+      entityType: 'ANALYSIS_REQUEST',
+      entityId: requestId,
+      payload: {
+        analysisId: requestId,
+        userId: req.user ? req.user.id : null,
+        targetType: type,
+        riskScore: agentResult.riskScore,
+        verdict: agentResult.verdict,
+        summary: summaryText
+      },
+      fallbackNotification: isBlocked && req.user ? {
+        userId: req.user.id,
+        title: 'SafeLink – Advertencia de posible estafa digital',
+        message: summaryText,
+        type: 'SECURITY_ALERT',
+        severity: 'ALTA'
+      } : null
+    }).catch(() => {});
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -495,8 +518,15 @@ async function scanReceipt(req, res) {
  */
 async function getHistory(req, res) {
   try {
+    const privilegedRoles = ['ROLE_ADMIN', 'ROLE_SECURITY_ANALYST', 'ROLE_AUDITOR'];
+    const isPrivileged = req.user && privilegedRoles.includes(req.user.role);
+    const whereClause = isPrivileged
+      ? {}
+      : (req.user ? { userId: req.user.id } : { userId: null });
+
     try {
       const requests = await AnalysisRequest.findAll({
+        where: whereClause,
         include: [{ model: AnalysisResult, as: 'result' }],
         order: [['created_at', 'DESC']],
         limit: 50
@@ -519,7 +549,11 @@ async function getHistory(req, res) {
     } catch (dbErr) {
       if (!isDbUnavailableError(dbErr)) throw dbErr;
 
-      const formatted = store.analyses.slice(0, 50).map((r) => ({
+      const filtered = isPrivileged
+        ? store.analyses
+        : store.analyses.filter((r) => (req.user ? r.userId === req.user.id : r.userId === null));
+
+      const formatted = filtered.slice(0, 50).map((r) => ({
         id: `ANL-${r.id}`,
         requestId: r.id,
         userId: r.userId,
