@@ -152,6 +152,10 @@ export default function App() {
 
   // Agente 8: ThreatIntel CR + Centro de Amenazas
   const [threatOverview, setThreatOverview] = useState(null);
+  // Notificaciones y Automatizaciones n8n
+  const [notifications, setNotifications] = useState([]);
+  const [workflowExecutions, setWorkflowExecutions] = useState([]);
+  const [workflowSummary, setWorkflowSummary] = useState({ total: 0, completed: 0, failed: 0, pending: 0 });
   const [alertForm, setAlertForm] = useState({
     title: '',
     category: 'PHISHING_BANCARIO',
@@ -224,7 +228,7 @@ export default function App() {
     { id: '31 Reputación externa', label: 'Hacienda & BCCR', icon: Building2 },
     { id: '09 Historial', label: 'Historial', icon: History },
     { id: '11 Centro de amenazas', label: 'Amenazas', icon: ShieldAlert },
-    { id: '12 Academia digital', label: 'Academia', icon: GraduationCap },
+    { id: '12 Academia digital', label: 'Información', icon: GraduationCap },
     { id: '13 Reportes', label: 'Reportes', icon: AlertTriangle },
     { id: '17 Perfil', label: 'Mi cuenta', icon: UserCheck }
   ];
@@ -291,6 +295,12 @@ export default function App() {
         .then(res => res.json())
         .then(d => { if (d.success && d.data) setHistoryList(d.data); })
         .catch(() => {});
+      if (token) {
+        fetch('/api/workflows/notifications', { headers: authHeaders })
+          .then(res => res.json())
+          .then(d => { if (d.success && Array.isArray(d.data)) setNotifications(d.data); })
+          .catch(() => {});
+      }
     }
 
     if (activeScreen === '11 Centro de amenazas' || activeScreen === '30 ThreatIntel') {
@@ -343,6 +353,16 @@ export default function App() {
           else setAdminError(d.message || 'Inicie sesión como Administrador para ver el directorio de usuarios.');
         })
         .catch(() => setAdminError('Error al conectar con el servicio de administración.'));
+
+      fetch('/api/workflows/executions', { headers: authHeaders })
+        .then(res => res.json())
+        .then(d => {
+          if (d.success) {
+            setWorkflowExecutions(d.data || []);
+            if (d.summary) setWorkflowSummary(d.summary);
+          }
+        })
+        .catch(() => {});
     }
 
     if (activeScreen === '15 Documentos RAG') {
@@ -1049,10 +1069,10 @@ export default function App() {
       return 'max-w-[395px] h-[80vh] min-h-[620px] max-h-[820px] relative flex-col border-2 border-primary/40 rounded-[2rem] shadow-2xl mobile-preview';
     }
     if (previewMode === 'DESKTOP') {
-      return 'max-w-[1240px] min-h-[780px] flex-row border border-border-card rounded-2xl shadow-2xl';
+      return 'max-w-[1560px] min-h-[82vh] flex-row border border-border-card rounded-2xl shadow-2xl';
     }
     // RESPONSIVE: se adapta al 100% en teléfonos, tablets y monitores
-    return 'w-full max-w-7xl min-h-[85vh] border border-border-card rounded-2xl shadow-xl flex-col md:flex-row';
+    return 'w-full max-w-[1560px] min-h-[88vh] border border-border-card rounded-2xl shadow-xl flex-col md:flex-row';
   };
 
   return (
@@ -1065,9 +1085,7 @@ export default function App() {
             onClick={() => navigateTo(user ? userDashboard : '01 Login')}
             className="flex items-center gap-2 hover:opacity-85 transition shrink-0"
           >
-            <div className="w-7 h-7 rounded-lg bg-primary/15 border border-primary/40 flex items-center justify-center">
-              <ShieldCheck className="w-4 h-4 text-primary" />
-            </div>
+            <img src="/logo.png" alt="SafeLink AI" className="h-8 w-auto object-contain rounded-lg bg-white/95 p-0.5" />
             <span className="font-mono text-lavender font-bold tracking-tight">SAFELINK AI</span>
           </button>
           <span className="hidden md:inline text-[11px] text-text-muted font-mono">
@@ -1132,7 +1150,7 @@ export default function App() {
       </header>
 
       {/* Contenedor Adaptable y Responsivo */}
-      <div className="flex-1 flex justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
+      <div className="flex-1 flex justify-center p-1 sm:p-2 md:p-3 overflow-y-auto">
         <div className={`w-full bg-bg-main flex overflow-hidden transition-all ${containerClasses()}`}>
 
           {/* SIDEBAR (Solo cuando hay sesión iniciada y en Desktop/Tablet) */}
@@ -1144,9 +1162,7 @@ export default function App() {
                 {/* Logo SafeLink AI ● ACTIVO */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-bg-elevated border border-primary/30 flex items-center justify-center text-lavender">
-                      <ShieldCheck className="w-5 h-5" />
-                    </div>
+                    <img src="/logo.png" alt="SafeLink AI" className="h-9 w-auto object-contain rounded-lg bg-white/95 p-0.5" />
                     <span className="font-bold text-base text-text-main tracking-tight">SafeLink AI</span>
                   </div>
                   <span className="text-[10px] font-mono text-safe bg-bg-main px-2 py-0.5 rounded border border-border-card">
@@ -1336,6 +1352,11 @@ export default function App() {
               {activeScreen === '01 Login' && (
                 <div className="max-w-md mx-auto my-auto pt-4 sm:pt-8 space-y-6">
                   <div className="text-center space-y-2">
+                    <img
+                      src="/logo.png"
+                      alt="SafeLink AI - Navega Segura, Evita Estafas"
+                      className="h-24 w-auto mx-auto object-contain rounded-2xl bg-white/95 p-2 shadow-md"
+                    />
                     <h1 className="text-2xl sm:text-3xl font-bold text-text-main">Login</h1>
                     <p className="text-xs font-mono text-lavender">Acceso seguro</p>
                     <p className="text-xs text-text-muted">Protege tu identidad digital</p>
@@ -1595,17 +1616,75 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 04-07 DASHBOARDS (RF-05) ---------------- */}
-              {['04 Dashboard usuario', '05 Dashboard analista', '06 Dashboard administrador', '07 Dashboard auditor'].includes(activeScreen) && (
+              {/* ---------------- 04 DASHBOARD USUARIO (EXCLUSIVO CIUDADANO) ---------------- */}
+              {activeScreen === '04 Dashboard usuario' && (
                 <div className="space-y-6">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <div>
-                      <h1 className="text-2xl font-bold text-text-main">{activeScreen.slice(3)}</h1>
-                      <p className="text-xs text-text-muted">Panel de control y monitoreo en tiempo real desde MySQL</p>
+                      <h1 className="text-2xl font-bold text-text-main">Bienvenido a SafeLink{user?.fullName ? `, ${user.fullName.split(' ')[0]}` : ''}</h1>
+                      <p className="text-xs text-text-muted">Tu espacio personal para verificar enlaces, mensajes y protegerte de estafas en Costa Rica</p>
+                    </div>
+                    <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-bg-elevated border border-primary/30 text-lavender">
+                      MODO CIUDADANO
+                    </span>
+                  </div>
+
+                  {/* Banners Visuales SafeLink (uno a cada lado) */}
+                  <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-6">
+                    <div className="w-full sm:w-[44%] rounded-2xl overflow-hidden border border-border-card shadow-sm bg-bg-card">
+                      <img
+                        src="/hero-safelink.jpg"
+                        alt="SafeLink - Pregunta, Verifica, Evita Estafas"
+                        className="w-full h-auto object-contain block"
+                      />
+                    </div>
+                    <div className="w-full sm:w-[44%] rounded-2xl overflow-hidden border border-border-card shadow-sm bg-bg-card">
+                      <img
+                        src="/hero-prevencion.jpg"
+                        alt="¡Cuidado! Evita estafas - Verifica la información antes de enviar dinero"
+                        className="w-full h-auto object-contain block"
+                      />
                     </div>
                   </div>
 
-                  {/* 3 Métricas en Lavanda */}
+                  {/* Acciones Rápidas Ciudadanas */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
+                    <div>
+                      <h3 className="text-sm font-bold text-text-main">¿Qué quieres verificar hoy?</h3>
+                      <p className="text-xs text-text-muted">Selecciona una herramienta preventiva</p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {[
+                        { title: 'Verificar enlace o mensaje', desc: 'Analiza URLs, correos o mensajes sospechosos', target: '08 Centro de análisis', icon: Search },
+                        { title: 'SafeAssistant 24/7', desc: 'Pregunta al asistente preventivo de CR', target: '28 SafeAssistant', icon: Bot },
+                        { title: 'Hacienda & BCCR', desc: 'Consulta cédulas y tipo de cambio oficial', target: '31 Reputación externa', icon: Building2 },
+                        { title: 'Reportar estafa', desc: 'Registra incidentes y protege a la comunidad', target: '13 Reportes', icon: AlertTriangle },
+                        { title: 'Alertas activas CR', desc: 'Revisa campañas recientes de fraude', target: '11 Centro de amenazas', icon: ShieldAlert },
+                        { title: 'Información y videos', desc: 'Aprende a identificar estafas digitales', target: '12 Academia digital', icon: GraduationCap }
+                      ].map((card) => {
+                        const CardIcon = card.icon;
+                        return (
+                          <button
+                            key={card.title}
+                            type="button"
+                            onClick={() => navigateTo(card.target)}
+                            className="text-left p-4 rounded-xl bg-bg-input border border-border-card hover:border-primary transition flex items-start gap-3 group"
+                          >
+                            <div className="w-9 h-9 rounded-lg bg-bg-elevated border border-border-card flex items-center justify-center text-lavender shrink-0 group-hover:border-primary/40">
+                              <CardIcon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-text-main group-hover:text-lavender transition">{card.title}</p>
+                              <p className="text-[11px] text-text-muted mt-0.5">{card.desc}</p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Resumen Personal del Usuario */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     {dashboardMetrics.map((m, idx) => (
                       <div key={idx} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-1 shadow-sm">
@@ -1615,35 +1694,160 @@ export default function App() {
                     ))}
                   </div>
 
-                  {/* Actividad semanal conectada en vivo a MySQL */}
+                  {/* Mis verificaciones recientes */}
                   <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
-                    <div className="flex justify-between items-center flex-wrap gap-2">
-                      <h3 className="text-sm font-bold text-text-main">Actividad semanal</h3>
-                      <span className="text-xs font-mono text-text-muted">Últimos 7 días · MySQL en tiempo real</span>
+                    <div className="flex justify-between items-center">
+                      <div>
+                        <h3 className="text-sm font-bold text-text-main">Mis verificaciones recientes</h3>
+                        <p className="text-xs text-text-muted">Últimos análisis realizados</p>
+                      </div>
+                      <button
+                        onClick={() => setActiveScreen('09 Historial')}
+                        className="text-xs font-mono text-lavender hover:underline"
+                      >
+                        Ver historial →
+                      </button>
                     </div>
-                    {/* Barras de actividad con conteos reales de analysis_requests */}
-                    <div className="flex items-end justify-between h-40 pt-6 px-2 gap-2 sm:gap-6 border-b border-border-card pb-3 bg-bg-elevated rounded-xl">
-                      {(weeklyActivity.length > 0 ? weeklyActivity : [
-                        { day: 'Lun', heightPx: 18, count: 0 },
-                        { day: 'Mar', heightPx: 18, count: 0 },
-                        { day: 'Mié', heightPx: 18, count: 0 },
-                        { day: 'Jue', heightPx: 18, count: 0 },
-                        { day: 'Vie', heightPx: 18, count: 0 },
-                        { day: 'Sáb', heightPx: 18, count: 0 },
-                        { day: 'Dom', heightPx: 18, count: 0 }
-                      ]).map((item, idx) => (
-                        <div key={`${item.day}-${idx}`} className="flex-1 flex flex-col items-center justify-end h-full group">
-                          <span className="text-[10px] font-mono text-lavender mb-1 font-bold">
-                            {item.count}
-                          </span>
-                          <div
-                            className="w-full max-w-[38px] bg-gradient-to-t from-primary to-lavender rounded-t-md transition-all duration-300 hover:brightness-125 shadow-md"
-                            style={{ height: `${item.heightPx}px`, minHeight: '18px' }}
-                            title={`${item.day}: ${item.count} análisis`}
-                          ></div>
-                          <span className="text-[11px] font-mono text-text-muted mt-2 font-semibold">{item.day}</span>
+                    <div className="space-y-2 font-mono text-xs">
+                      {historyList.length > 0 ? (
+                        historyList.slice(0, 4).map((r, i) => (
+                          <div key={i} className="p-3 bg-bg-input border border-border-card rounded-xl flex items-center justify-between hover:border-primary/40 transition">
+                            <div className="flex items-center gap-2 truncate pr-2">
+                              <span className="text-text-main font-semibold shrink-0">{r.targetType}</span>
+                              <span className="hidden sm:inline text-text-muted text-[11px] truncate">({r.redactedInput})</span>
+                            </div>
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                              r.verdict === 'ALTO_RIESGO'
+                                ? 'bg-alert/20 text-alert border border-alert/30'
+                                : (r.verdict === 'POSIBLE_RIESGO'
+                                  ? 'bg-lavender/20 text-lavender border border-lavender/30'
+                                  : 'bg-safe/20 text-safe border border-safe/30')
+                            }`}>
+                              {r.verdict === 'ALTO_RIESGO' ? 'Riesgo Alto' : (r.verdict === 'POSIBLE_RIESGO' ? 'Revisar' : 'Seguro')}
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="p-4 bg-bg-input border border-border-card rounded-xl text-center text-text-muted">
+                          Aún no has realizado verificaciones. Usa las herramientas de arriba para empezar.
                         </div>
-                      ))}
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Centro de Notificaciones del Usuario */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-3 shadow-sm">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-bold text-text-main">Centro de Notificaciones</h3>
+                        <p className="text-xs text-text-muted">Avisos de bienvenida, alertas de seguridad y estado de solicitudes</p>
+                      </div>
+                      <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-bg-elevated border border-border-card text-lavender">
+                        {notifications.filter(n => !n.isRead).length} sin leer
+                      </span>
+                    </div>
+                    {notifications.length === 0 ? (
+                      <p className="text-xs font-mono text-text-muted">No tienes notificaciones pendientes.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {notifications.slice(0, 5).map((n) => (
+                          <div key={n.id} className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-3 ${n.isRead ? 'bg-bg-input border-border-card text-text-muted' : 'bg-bg-elevated border-primary/40 text-text-main'}`}>
+                            <div>
+                              <p className="font-bold">{n.title}</p>
+                              <p className="text-[11px] mt-0.5">{n.message}</p>
+                            </div>
+                            {!n.isRead && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const t = localStorage.getItem('safelink_token');
+                                  const r = await fetch(`/api/workflows/notifications/${n.id}/read`, { method: 'PATCH', headers: { Authorization: `Bearer ${t}` } });
+                                  if (r.ok) setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, isRead: true } : x));
+                                }}
+                                className="text-[10px] font-mono text-lavender hover:underline shrink-0"
+                              >
+                                Marcar leída
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Mapa de Ubicación: San José, Costa Rica */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-3 shadow-sm">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-text-main">Ubicación · San José, Costa Rica</h3>
+                        <p className="text-xs font-mono text-text-muted">Centro de operaciones y prevención digital SafeLink AI</p>
+                      </div>
+                      <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-bg-elevated border border-border-card text-safe">
+                        ● SAN JOSÉ, CR
+                      </span>
+                    </div>
+                    <div className="rounded-xl overflow-hidden border border-border-card h-64 bg-bg-input">
+                      <iframe
+                        title="Mapa de San José, Costa Rica"
+                        src="https://www.openstreetmap.org/export/embed.html?bbox=-84.115%2C9.915%2C-84.060%2C9.955&layer=mapnik&marker=9.9333%2C-84.0833"
+                        className="w-full h-full border-0"
+                        loading="lazy"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ---------------- 05-07 DASHBOARDS ADMINISTRATIVOS (RF-05) ---------------- */}
+              {['05 Dashboard analista', '06 Dashboard administrador', '07 Dashboard auditor'].includes(activeScreen) && (
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <h1 className="text-2xl font-bold text-text-main">{activeScreen.slice(3)}</h1>
+                      <p className="text-xs text-text-muted">Centro de supervisión, gobernanza y monitoreo operativo en MySQL</p>
+                    </div>
+                    <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-alert/15 border border-alert/40 text-alert font-bold">
+                      PANEL OPERATIVO · {user?.role?.replace('ROLE_', '')}
+                    </span>
+                  </div>
+
+                  {/* 3 Métricas Operativas */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    {dashboardMetrics.map((m, idx) => (
+                      <div key={idx} className="bg-bg-card border border-primary/30 rounded-2xl p-5 space-y-1 shadow-sm">
+                        <span className="text-xs font-mono text-text-muted uppercase">{m.label}</span>
+                        <p className="text-3xl font-bold font-mono text-lavender">{m.value}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Accesos Rápidos de Gestión según Rol */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-3 shadow-sm">
+                    <h3 className="text-xs font-mono font-bold text-lavender uppercase">Módulos de Supervisión</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {user?.role === 'ROLE_ADMIN' && (
+                        <button onClick={() => navigateTo('14 Administración')} className="px-4 py-2 rounded-xl bg-bg-input border border-border-card hover:border-primary text-xs font-mono text-text-main">
+                          Administración de Usuarios y Agentes →
+                        </button>
+                      )}
+                      {['ROLE_ADMIN', 'ROLE_SECURITY_ANALYST'].includes(user?.role) && (
+                        <button onClick={() => navigateTo('15 Documentos RAG')} className="px-4 py-2 rounded-xl bg-bg-input border border-border-card hover:border-primary text-xs font-mono text-text-main">
+                          Base de Conocimiento RAG →
+                        </button>
+                      )}
+                      {['ROLE_ADMIN', 'ROLE_AUDITOR'].includes(user?.role) && (
+                        <>
+                          <button onClick={() => navigateTo('16 Gobernanza y bitácoras')} className="px-4 py-2 rounded-xl bg-bg-input border border-border-card hover:border-primary text-xs font-mono text-text-main">
+                            Gobernanza y Bitácoras →
+                          </button>
+                          <button onClick={() => navigateTo('22 Gestión de bajas')} className="px-4 py-2 rounded-xl bg-bg-input border border-border-card hover:border-primary text-xs font-mono text-text-main">
+                            Bajas Ley 8968 →
+                          </button>
+                        </>
+                      )}
+                      <button onClick={() => navigateTo('13 Reportes')} className="px-4 py-2 rounded-xl bg-bg-input border border-border-card hover:border-primary text-xs font-mono text-text-main">
+                        Reportes y SafeDoc AI →
+                      </button>
                     </div>
                   </div>
 
@@ -1687,6 +1891,67 @@ export default function App() {
                           Cargando registros recientes desde MySQL...
                         </div>
                       )}
+                    </div>
+                  </div>
+
+                  {/* Centro de Notificaciones del Usuario */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-3 shadow-sm">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-bold text-text-main">Centro de Notificaciones</h3>
+                        <p className="text-xs text-text-muted">Avisos de bienvenida, alertas de seguridad y estado de solicitudes</p>
+                      </div>
+                      <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-bg-elevated border border-border-card text-lavender">
+                        {notifications.filter(n => !n.isRead).length} sin leer
+                      </span>
+                    </div>
+                    {notifications.length === 0 ? (
+                      <p className="text-xs font-mono text-text-muted">No tienes notificaciones pendientes.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {notifications.slice(0, 5).map((n) => (
+                          <div key={n.id} className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-3 ${n.isRead ? 'bg-bg-input border-border-card text-text-muted' : 'bg-bg-elevated border-primary/40 text-text-main'}`}>
+                            <div>
+                              <p className="font-bold">{n.title}</p>
+                              <p className="text-[11px] mt-0.5">{n.message}</p>
+                            </div>
+                            {!n.isRead && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const t = localStorage.getItem('safelink_token');
+                                  const r = await fetch(`/api/workflows/notifications/${n.id}/read`, { method: 'PATCH', headers: { Authorization: `Bearer ${t}` } });
+                                  if (r.ok) setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, isRead: true } : x));
+                                }}
+                                className="text-[10px] font-mono text-lavender hover:underline shrink-0"
+                              >
+                                Marcar leída
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Mapa de Ubicación: San José, Costa Rica */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 sm:p-6 space-y-3 shadow-sm">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-text-main">Ubicación · San José, Costa Rica</h3>
+                        <p className="text-xs font-mono text-text-muted">Centro de operaciones y prevención digital SafeLink AI</p>
+                      </div>
+                      <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-bg-elevated border border-border-card text-safe">
+                        ● SAN JOSÉ, CR
+                      </span>
+                    </div>
+                    <div className="rounded-xl overflow-hidden border border-border-card h-64 bg-bg-input">
+                      <iframe
+                        title="Mapa de San José, Costa Rica"
+                        src="https://www.openstreetmap.org/export/embed.html?bbox=-84.115%2C9.915%2C-84.060%2C9.955&layer=mapnik&marker=9.9333%2C-84.0833"
+                        className="w-full h-full border-0"
+                        loading="lazy"
+                      />
                     </div>
                   </div>
                 </div>
@@ -2553,12 +2818,35 @@ export default function App() {
                 </div>
               )}
 
-              {/* ---------------- 12 ACADEMIA DIGITAL (MySQL) ---------------- */}
+              {/* ---------------- 12 INFORMACIÓN (MySQL) ---------------- */}
               {activeScreen === '12 Academia digital' && (
                 <div className="space-y-6">
                   <div>
-                    <h1 className="text-2xl font-bold text-text-main">Academia digital</h1>
-                    <p className="text-xs text-text-muted">Entrenamiento ciudadano y módulos educativos cargados desde MySQL</p>
+                    <h1 className="text-2xl font-bold text-text-main">Información</h1>
+                    <p className="text-xs text-text-muted">Entrenamiento ciudadano, cápsulas audiovisuales y módulos educativos cargados desde MySQL</p>
+                  </div>
+
+                  {/* Video Educativo Destacado */}
+                  <div className="bg-bg-card border border-primary/40 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div>
+                        <span className="text-[10px] font-mono text-lavender font-bold uppercase">Cápsula audiovisual · SafeLink CR</span>
+                        <h2 className="text-base font-bold text-text-main">Cómo operan las estafas digitales más peligrosas del momento</h2>
+                      </div>
+                      <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-bg-elevated border border-border-card text-safe">
+                        ● VIDEO EDUCATIVO
+                      </span>
+                    </div>
+                    <div className="rounded-xl overflow-hidden border border-border-card bg-black">
+                      <video
+                        controls
+                        preload="metadata"
+                        className="w-full max-h-[420px] object-contain"
+                        src="/videos/estafas-digitales.mp4"
+                      >
+                        Tu navegador no soporta la reproducción de video HTML5.
+                      </video>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
