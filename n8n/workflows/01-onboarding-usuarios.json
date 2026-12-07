@@ -1,0 +1,120 @@
+{
+  "name": "SafeLink – Onboarding de usuarios",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "safelink-onboarding",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-onboarding",
+      "name": "Webhook Onboarding",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const headers = $input.first().json.headers || {};\nconst body = $input.first().json.body || $input.first().json;\nconst expectedSecret = $env.N8N_WEBHOOK_SECRET || '';\nconst incomingSecret = headers['x-n8n-secret'] || headers['X-N8N-Secret'] || '';\n\nif (expectedSecret && incomingSecret !== expectedSecret) {\n  return [{ json: { authorized: false, error: 'UNAUTHORIZED_WEBHOOK', statusCode: 401 } }];\n}\nif (!body.userId || !body.eventId) {\n  return [{ json: { authorized: false, error: 'INVALID_PAYLOAD', statusCode: 400 } }];\n}\n\nconst userName = body.fullName || 'Usuario SafeLink';\nconst htmlEmail = `<!DOCTYPE html><html lang=\"es\"><body style=\"font-family:Arial,sans-serif;background:#F8F5FF;padding:24px;color:#181126;\"><div style=\"max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:16px;border:1px solid #E4D4F7;overflow:hidden;\"><div style=\"background:linear-gradient(135deg,#7E22CE,#EC4899);padding:24px;color:#FFFFFF;\"><h1 style=\"margin:0;font-size:22px;\">¡Bienvenido a SafeLink!</h1><p style=\"margin:6px 0 0;font-size:13px;opacity:0.95;\">Tu aliado contra las estafas digitales</p></div><div style=\"padding:24px;font-size:14px;line-height:1.6;\"><p>Hola, <strong>${userName}</strong>:</p><p>Gracias por formar parte de SafeLink, tu aliado contra las estafas digitales.</p><p>Nuestra plataforma te ayuda a identificar enlaces sospechosos, reconocer posibles fraudes y aprender a proteger tu información personal.</p><p>Recuerda verificar antes de compartir información o realizar una transferencia.</p><p style=\"color:#7E22CE;font-weight:bold;\">Prevenir, educar y proteger.</p><p>Equipo SafeLink.</p></div></div></body></html>`;\n\nreturn [{ json: { authorized: true, userId: body.userId, eventId: body.eventId, email: body.email, fullName: userName, htmlEmail } }];"
+      },
+      "id": "validate-onboarding",
+      "name": "Validar Evento y Generar Bienvenida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.authorized }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-authorized",
+      "name": "¿Solicitud Válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.BACKEND_INTERNAL_URL || 'http://host.docker.internal:5000') + '/api/workflows/internal/notifications' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-workflow-token",
+              "value": "={{ $env.WORKFLOW_SERVICE_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: '¡Bienvenido a SafeLink!', message: 'Gracias por formar parte de SafeLink. Recuerda verificar antes de confiar.', type: 'ONBOARDING', eventId: $json.eventId }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "http-create-notification",
+      "name": "Crear Notificación Interna",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 220],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, workflow: 'onboarding', eventId: $('Validar Evento y Generar Bienvenida').item.json.eventId, status: 'COMPLETED' }) }}",
+        "options": {}
+      },
+      "id": "respond-success",
+      "name": "Responder Éxito",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1180, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: $json.error || 'UNAUTHORIZED' }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode || 401 }}"
+        }
+      },
+      "id": "respond-error",
+      "name": "Responder Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [940, 420]
+    }
+  ],
+  "connections": {
+    "Webhook Onboarding": {
+      "main": [[{ "node": "Validar Evento y Generar Bienvenida", "type": "main", "index": 0 }]]
+    },
+    "Validar Evento y Generar Bienvenida": {
+      "main": [[{ "node": "¿Solicitud Válida?", "type": "main", "index": 0 }]]
+    },
+    "¿Solicitud Válida?": {
+      "main": [
+        [{ "node": "Crear Notificación Interna", "type": "main", "index": 0 }],
+        [{ "node": "Responder Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "Crear Notificación Interna": {
+      "main": [[{ "node": "Responder Éxito", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "America/Costa_Rica",
+    "executionOrder": "v1"
+  }
+}

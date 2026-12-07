@@ -1,0 +1,120 @@
+{
+  "name": "SafeLink – Gobernanza y eliminación de datos",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "safelink-data-deletion",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-deletion",
+      "name": "Webhook Baja Ley 8968",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const headers = $input.first().json.headers || {};\nconst body = $input.first().json.body || $input.first().json;\nconst expectedSecret = $env.N8N_WEBHOOK_SECRET || '';\nconst incomingSecret = headers['x-n8n-secret'] || headers['X-N8N-Secret'] || '';\n\nif (expectedSecret && incomingSecret !== expectedSecret) {\n  return [{ json: { valid: false, error: 'UNAUTHORIZED_WEBHOOK', statusCode: 401 } }];\n}\nif (!body.requestId || !body.userId) {\n  return [{ json: { valid: false, error: 'INVALID_REQUEST', statusCode: 400 } }];\n}\n\nreturn [{ json: { valid: true, requestId: body.requestId, userId: body.userId, eventId: body.eventId, status: body.status || 'COMPLETADA' } }];"
+      },
+      "id": "validate-deletion",
+      "name": "Validar Solicitud Ley 8968",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-valid-deletion",
+      "name": "¿Solicitud Autorizada?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.BACKEND_INTERNAL_URL || 'http://host.docker.internal:5000') + '/api/workflows/internal/notifications' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-workflow-token",
+              "value": "={{ $env.WORKFLOW_SERVICE_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: 'SafeLink – Resultado de tu solicitud Ley 8968', message: 'Tu solicitud de eliminación/anonimización #' + $json.requestId + ' fue procesada. Estado: ' + $json.status, type: 'DATA_DELETION', eventId: $json.eventId }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "http-notify-deletion",
+      "name": "Registrar Notificación de Baja",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 220],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, workflow: 'data-deletion', requestId: $('Validar Solicitud Ley 8968').item.json.requestId, status: 'COMPLETADA' }) }}",
+        "options": {}
+      },
+      "id": "respond-del-ok",
+      "name": "Responder Baja Completada",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1180, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: $json.error || 'UNAUTHORIZED' }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode || 401 }}"
+        }
+      },
+      "id": "respond-del-err",
+      "name": "Responder Error Baja",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [940, 420]
+    }
+  ],
+  "connections": {
+    "Webhook Baja Ley 8968": {
+      "main": [[{ "node": "Validar Solicitud Ley 8968", "type": "main", "index": 0 }]]
+    },
+    "Validar Solicitud Ley 8968": {
+      "main": [[{ "node": "¿Solicitud Autorizada?", "type": "main", "index": 0 }]]
+    },
+    "¿Solicitud Autorizada?": {
+      "main": [
+        [{ "node": "Registrar Notificación de Baja", "type": "main", "index": 0 }],
+        [{ "node": "Responder Error Baja", "type": "main", "index": 0 }]
+      ]
+    },
+    "Registrar Notificación de Baja": {
+      "main": [[{ "node": "Responder Baja Completada", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "America/Costa_Rica",
+    "executionOrder": "v1"
+  }
+}

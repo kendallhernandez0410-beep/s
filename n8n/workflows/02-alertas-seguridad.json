@@ -1,0 +1,120 @@
+{
+  "name": "SafeLink – Alertas de amenazas digitales",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "safelink-security-alerts",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-alerts",
+      "name": "Webhook Alertas",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const headers = $input.first().json.headers || {};\nconst body = $input.first().json.body || $input.first().json;\nconst expectedSecret = $env.N8N_WEBHOOK_SECRET || '';\nconst incomingSecret = headers['x-n8n-secret'] || headers['X-N8N-Secret'] || '';\n\nif (expectedSecret && incomingSecret !== expectedSecret) {\n  return [{ json: { valid: false, error: 'UNAUTHORIZED_WEBHOOK', statusCode: 401 } }];\n}\n\nconst score = typeof body.riskScore === 'number' ? body.riskScore : null;\nlet level = 'INDETERMINADO';\nif (score !== null) {\n  if (score <= 25) level = 'BAJO';\n  else if (score <= 50) level = 'MEDIO';\n  else if (score <= 75) level = 'ALTO';\n  else level = 'CRITICO';\n}\n\nreturn [{ json: { valid: true, analysisId: body.analysisId, userId: body.userId || null, eventId: body.eventId, riskScore: score, level, summary: body.summary || 'Revisión preventiva requerida.', targetType: body.targetType || 'URL' } }];"
+      },
+      "id": "classify-risk",
+      "name": "Clasificar Nivel de Riesgo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-valid-alert",
+      "name": "¿Evento Válido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.BACKEND_INTERNAL_URL || 'http://host.docker.internal:5000') + '/api/workflows/internal/notifications' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-workflow-token",
+              "value": "={{ $env.WORKFLOW_SERVICE_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: 'SafeLink – Advertencia de posible estafa digital (' + $json.level + ')', message: $json.summary, type: 'SECURITY_ALERT', severity: $json.level, eventId: $json.eventId }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "http-notify-alert",
+      "name": "Registrar Notificación de Alerta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 220],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, workflow: 'security-alerts', level: $('Clasificar Nivel de Riesgo').item.json.level, eventId: $('Clasificar Nivel de Riesgo').item.json.eventId }) }}",
+        "options": {}
+      },
+      "id": "respond-alert-ok",
+      "name": "Responder Alerta Procesada",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1180, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: $json.error || 'UNAUTHORIZED' }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode || 401 }}"
+        }
+      },
+      "id": "respond-alert-err",
+      "name": "Responder Error Alerta",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [940, 420]
+    }
+  ],
+  "connections": {
+    "Webhook Alertas": {
+      "main": [[{ "node": "Clasificar Nivel de Riesgo", "type": "main", "index": 0 }]]
+    },
+    "Clasificar Nivel de Riesgo": {
+      "main": [[{ "node": "¿Evento Válido?", "type": "main", "index": 0 }]]
+    },
+    "¿Evento Válido?": {
+      "main": [
+        [{ "node": "Registrar Notificación de Alerta", "type": "main", "index": 0 }],
+        [{ "node": "Responder Error Alerta", "type": "main", "index": 0 }]
+      ]
+    },
+    "Registrar Notificación de Alerta": {
+      "main": [[{ "node": "Responder Alerta Procesada", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "America/Costa_Rica",
+    "executionOrder": "v1"
+  }
+}
