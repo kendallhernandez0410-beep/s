@@ -295,6 +295,64 @@ const UserProgress = sequelize.define('UserProgress', {
   timestamps: false
 });
 
+// 18. Ejecuciones de Workflows n8n
+const WorkflowExecution = sequelize.define('WorkflowExecution', {
+  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+  workflowName: { type: DataTypes.STRING(100), allowNull: false, field: 'workflow_name' },
+  eventId: { type: DataTypes.STRING(120), allowNull: false, unique: true, field: 'event_id' },
+  status: { type: DataTypes.ENUM('PENDING', 'RUNNING', 'COMPLETED', 'FAILED', 'RETRYING'), defaultValue: 'PENDING' },
+  attempts: { type: DataTypes.INTEGER, defaultValue: 1 },
+  entityType: { type: DataTypes.STRING(50), allowNull: true, field: 'entity_type' },
+  entityId: { type: DataTypes.STRING(100), allowNull: true, field: 'entity_id' },
+  errorCode: { type: DataTypes.STRING(80), allowNull: true, field: 'error_code' },
+  errorMessage: { type: DataTypes.STRING(255), allowNull: true, field: 'error_message' },
+  startedAt: { type: DataTypes.DATE, defaultValue: DataTypes.NOW, field: 'started_at' },
+  finishedAt: { type: DataTypes.DATE, allowNull: true, field: 'finished_at' }
+}, {
+  tableName: 'workflow_executions',
+  timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: false
+});
+
+// 19. Notificaciones Internas
+const Notification = sequelize.define('Notification', {
+  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+  userId: { type: DataTypes.INTEGER, allowNull: true, field: 'user_id' },
+  title: { type: DataTypes.STRING(200), allowNull: false },
+  message: { type: DataTypes.TEXT, allowNull: false },
+  type: { type: DataTypes.STRING(50), defaultValue: 'INFO' },
+  severity: { type: DataTypes.STRING(30), defaultValue: 'INFORMATIVA' },
+  isRead: { type: DataTypes.BOOLEAN, defaultValue: false, field: 'is_read' },
+  eventId: { type: DataTypes.STRING(120), allowNull: true, field: 'event_id' }
+}, {
+  tableName: 'notifications',
+  timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: false
+});
+
+// 20. Solicitudes de Eliminación de Datos (Ley 8968)
+const DataDeletionRequest = sequelize.define('DataDeletionRequest', {
+  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+  userId: { type: DataTypes.INTEGER, allowNull: true, field: 'user_id' },
+  eventId: { type: DataTypes.STRING(120), allowNull: false, unique: true, field: 'event_id' },
+  status: {
+    type: DataTypes.ENUM(
+      'PENDIENTE', 'IDENTIDAD_POR_VERIFICAR', 'IDENTIDAD_VERIFICADA',
+      'EN_REVISION', 'APROBADA', 'PROCESANDO', 'COMPLETADA',
+      'RECHAZADA', 'CANCELADA', 'ERROR'
+    ),
+    defaultValue: 'COMPLETADA'
+  },
+  reason: { type: DataTypes.STRING(255), allowNull: true },
+  requestedAt: { type: DataTypes.DATE, defaultValue: DataTypes.NOW, field: 'requested_at' },
+  processedAt: { type: DataTypes.DATE, allowNull: true, field: 'processed_at' }
+}, {
+  tableName: 'data_deletion_requests',
+  timestamps: false
+});
+
 // Relaciones ORM (3FN)
 User.belongsTo(Role, { foreignKey: 'roleId', as: 'role', onDelete: 'RESTRICT' });
 Role.hasMany(User, { foreignKey: 'roleId', as: 'users', onDelete: 'RESTRICT' });
@@ -356,5 +414,8 @@ module.exports = {
   AcademyModule,
   AcademyLesson,
   AgentExecution,
-  UserProgress
+  UserProgress,
+  WorkflowExecution,
+  Notification,
+  DataDeletionRequest
 };

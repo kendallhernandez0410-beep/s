@@ -20,6 +20,14 @@ CREATE TABLE IF NOT EXISTS roles (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Roles base necesarios por el registro y el control de acceso. Agrega solo los que falten.
+INSERT IGNORE INTO roles (id, name, description) VALUES
+    (1, 'ROLE_ADMIN', 'Administrador del sistema y gobernanza de IA'),
+    (2, 'ROLE_SECURITY_ANALYST', 'Analista de ciberseguridad y revisión de amenazas'),
+    (3, 'ROLE_USER', 'Usuario final autenticado'),
+    (4, 'ROLE_COMMUNITY', 'Usuario invitado o comunitario'),
+    (5, 'ROLE_AUDITOR', 'Auditor de cumplimiento Ley 8968 y bitácoras');
+
 -- 2. Tabla de Usuarios
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,

@@ -1,9 +1,10 @@
 const bcrypt = require('bcrypt');
 const { z } = require('zod');
 const jwt = require('jsonwebtoken');
-const { User, Role, UserConsent, AuditLog, BlacklistedToken } = require('../models');
+const { User, Role, UserConsent, AuditLog, BlacklistedToken, DataDeletionRequest } = require('../models');
 const { generateToken, JWT_SECRET } = require('../middlewares/authJwt');
 const { store, isDbUnavailableError, nextId, addAuditLog } = require('../services/demoStore');
+const { dispatchWorkflow } = require('../services/n8nService');
 
 const BCRYPT_SALT_ROUNDS = 12;
 
@@ -51,9 +52,17 @@ async function register(req, res) {
         });
       }
 
+      const userRole = await Role.findOne({ where: { name: 'ROLE_USER' } });
+      if (!userRole) {
+        return res.status(503).json({
+          success: false,
+          message: 'No se puede registrar: falta el rol ROLE_USER en la base de datos.'
+        });
+      }
+
       const passwordHash = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
       const newUser = await User.create({
-        roleId: 3, // ROLE_USER
+        roleId: userRole.id,
         fullName: fullName.trim(),
         email: normalizedEmail,
         passwordHash,
@@ -82,6 +91,21 @@ async function register(req, res) {
         resourceType: 'AUTH_REGISTRATION',
         ipAddress: req.ip || '127.0.0.1'
       });
+
+      // Disparar Workflow 1 (Onboarding y Bienvenida) sin bloquear el registro si n8n/SMTP fallan
+      dispatchWorkflow({
+        workflowKey: 'ONBOARDING',
+        entityType: 'USER',
+        entityId: newUser.id,
+        payload: { userId: newUser.id, email: newUser.email, fullName: newUser.fullName, role: 'ROLE_USER' },
+        fallbackNotification: {
+          userId: newUser.id,
+          title: '¡Bienvenido a SafeLink!',
+          message: 'Gracias por formar parte de SafeLink. Recuerda verificar antes de compartir información o realizar una transferencia.',
+          type: 'ONBOARDING',
+          severity: 'INFORMATIVA'
+        }
+      }).catch(() => {});
 
       return res.status(201).json({
         success: true,
@@ -558,6 +582,22 @@ async function requestDataDeletion(req, res) {
         resourceType: 'LEGAL_COMPLIANCE_LEY8968',
         details: { anonymized: true, policy: 'Ley 8968 CR' }
       });
+
+      const delEventId = `deletion_${req.user.id}_${Date.now()}`;
+      await DataDeletionRequest.create({
+        userId: req.user.id,
+        eventId: delEventId,
+        status: 'COMPLETADA',
+        reason: 'Solicitud de derecho al olvido Ley 8968',
+        processedAt: new Date()
+      }).catch(() => {});
+
+      dispatchWorkflow({
+        workflowKey: 'DATA_DELETION',
+        entityType: 'DATA_DELETION_REQUEST',
+        entityId: req.user.id,
+        payload: { requestId: delEventId, userId: req.user.id, status: 'COMPLETADA', eventId: delEventId }
+      }).catch(() => {});
     } catch (dbErr) {
       if (!isDbUnavailableError(dbErr)) throw dbErr;
 
