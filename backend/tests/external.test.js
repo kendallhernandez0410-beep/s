@@ -17,7 +17,7 @@ describe('SafeLink AI - Pruebas de Integración con APIs Externas de Costa Rica'
     expect(res).toBeDefined();
     expect(res.source).toBe('MINISTERIO_HACIENDA_CR');
     expect(typeof res.registered === 'boolean' || res.registered === null).toBe(true);
-  });
+  }, 10000);
 
   test('BCCR API: Debe consultar tipo de cambio oficial del dólar con compra y venta', async () => {
     const tipoCambio = await obtenerTipoCambioBCCR();
