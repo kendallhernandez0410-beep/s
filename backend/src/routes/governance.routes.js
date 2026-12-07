@@ -2,17 +2,44 @@ const express = require('express');
 const router = express.Router();
 const { verifyToken } = require('../middlewares/authJwt');
 const { roleGuard } = require('../middlewares/roleGuard');
+const { validateBody } = require('../middlewares/validator');
 const governanceController = require('../controllers/governance.controller');
 
 // Políticas de gobernanza (MySQL)
 router.get('/policies', governanceController.getPolicies);
-router.post('/policies', verifyToken, roleGuard(['ROLE_ADMIN']), governanceController.createPolicy);
+router.post(
+  '/policies',
+  verifyToken,
+  roleGuard(['ROLE_ADMIN']),
+  validateBody(governanceController.createPolicySchema),
+  governanceController.createPolicy
+);
+router.patch(
+  '/policies/:id/publish',
+  verifyToken,
+  roleGuard(['ROLE_ADMIN']),
+  governanceController.publishPolicy
+);
 
 // Base de conocimiento RAG (MySQL)
 router.get('/rag-documents', governanceController.getRagDocuments);
+router.post(
+  '/rag-documents',
+  verifyToken,
+  roleGuard(['ROLE_ADMIN', 'ROLE_SECURITY_ANALYST']),
+  validateBody(governanceController.createRagSchema),
+  governanceController.createRagDocument
+);
 
-// Listado de usuarios para panel de administración (Exclusivo ADMIN)
+// Listado y gestión de usuarios para panel de administración (Exclusivo ADMIN)
 router.get('/users', verifyToken, roleGuard(['ROLE_ADMIN']), governanceController.getAdminUsers);
+router.patch(
+  '/users/:id',
+  verifyToken,
+  roleGuard(['ROLE_ADMIN']),
+  validateBody(governanceController.updateUserStatusSchema),
+  governanceController.updateUserAdmin
+);
 
 // Bitácora de auditoría (Exclusivo AUDITOR y ADMIN)
 router.get('/audit-logs', verifyToken, roleGuard(['ROLE_AUDITOR', 'ROLE_ADMIN']), governanceController.getAuditLogs);

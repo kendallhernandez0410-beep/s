@@ -12,11 +12,11 @@ router.post('/logout', verifyToken, authController.logout);
 
 // Perfil de usuario
 router.get('/profile', verifyToken, authController.getProfile);
-router.put('/profile', verifyToken, authController.updateProfile);
+router.put('/profile', verifyToken, validateBody(authController.updateProfileSchema), authController.updateProfile);
 
 // Recuperación de contraseñas
-router.post('/recover-password', authLimiter, authController.recoverPassword);
-router.post('/reset-password', authLimiter, authController.resetPassword);
+router.post('/recover-password', authLimiter, validateBody(authController.recoverPasswordSchema), authController.recoverPassword);
+router.post('/reset-password', authLimiter, validateBody(authController.resetPasswordSchema), authController.resetPassword);
 
 // Cumplimiento Ley 8968 - Protección de la Persona frente al Tratamiento de sus Datos
 router.post('/request-data-deletion', verifyToken, authController.requestDataDeletion);

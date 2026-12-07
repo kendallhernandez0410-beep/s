@@ -20,7 +20,7 @@ SafeLink AI es una plataforma web integral de ciberdefensa ciudadana y prevenci�
 | 9 | **Consumo de al menos una API externa real (Hacienda o BCCR)** | ✅ Cumplido | `backend/src/services/externalService.js` consumiendo en vivo el **Ministerio de Hacienda (ATV)** y el **BCCR (Tipo de Cambio)**. |
 | 10 | **3 workflows de n8n que repliquen procesos del sistema** | ✅ Cumplido | `backend/n8n-workflows/`: Alertas críticas, consolidación semanal y gobernanza/bajas de datos. |
 | 11 | **Login y registro (o registro interno en intranet)** | ✅ Cumplido | Pantallas `01 Login`, `02 Registro`, `03 Recuperación` con consentimiento Ley 8968 y auditoría. |
-| 12 | **Pruebas unitarias con Jest** | ✅ Cumplido | `backend/tests/`: 27 pruebas automatizadas aprobadas en 8 suites (Auth, RBAC, APIs Externas, Agentes, OpenRouter, OCR, SafeDoc AI y Swagger). |
+| 12 | **Pruebas unitarias con Jest** | ✅ Cumplido | `backend/tests/`: 41 pruebas automatizadas aprobadas en 10 suites (Auth, RBAC, APIs Externas, Agentes, OpenRouter, OCR, SafeDoc AI, Swagger, Endpoints y Multimodal). |
 | 13 | **GitHub con uso de ramas y pull requests** | ✅ Cumplido | Flujo GitFlow con ramas `main`, `develop` y `feature/academic-deliverables`. |
 | 14 | **Política de privacidad, términos y condiciones y eliminación de datos** | ✅ Cumplido | Pantallas 18, 19, 20, 21, 22 y endpoints de derecho al olvido y anonimización según Ley 8968. |
 
@@ -64,7 +64,7 @@ backend/
 │   ├── services/            # Lógica de negocio y agentes IA
 │   │   ├── index.js         # Exportación centralizada
 │   │   ├── externalService.js # APIs de Hacienda CR y BCCR
-│   │   └── agents/          # 8 Agentes especializados
+│   │   └── agents/          # 9 Agentes especializados (entrada texto, imagen o audio)
 │   │       ├── mailGuard.js
 │   │       ├── linkGuard.js
 │   │       ├── scamGuard.js
@@ -76,7 +76,7 @@ backend/
 │   └── server.js            # Inicialización de la aplicación Express
 ├── database/                # Scripts SQL relacionales (3FN)
 ├── n8n-workflows/           # 3 Flujos automatizados JSON + documentación
-├── tests/                   # 16 Pruebas unitarias Jest (Auth, RBAC, External, Agentes)
+├── tests/                   # 41 pruebas Jest en 10 suites (Auth, RBAC, External, Agentes, Endpoints, Swagger, Multimodal)
 └── .env.example             # Variables de entorno documentadas
 ```
 
@@ -108,6 +108,9 @@ SafeLink AI consume directamente APIs públicas del ecosistema digital de Costa 
 6. **SafeAssistant**: Chatbot ciudadano 24/7 de orientación preventiva en lenguaje amigable.
 7. **SafeCoach**: Micro-cápsulas educativas y quizzes interactivos de ciberseguridad.
 8. **ThreatIntel**: Monitoreo y agregación de indicadores de compromiso (IoCs) específicos de Costa Rica.
+9. **CallGuard**: Detección de llamadas fraudulentas (llamada carcelaria, falso OIJ/Hacienda, llamada tripartita, secuestro virtual) desde transcripción o audio (`OPENROUTER_AUDIO_MODEL`).
+
+**Entrada multimodal:** todos los agentes aceptan además de texto una imagen o un audio mediante `POST /api/agents/:code/analyze` (multipart, campo `attachment`, máx. 10 MB). VisionGuard sigue siendo el detector forense de comprobantes SINPE falsos y solo admite imágenes.
 
 ---
 
@@ -117,7 +120,7 @@ SafeLink AI consume directamente APIs públicas del ecosistema digital de Costa 
 ```bash
 cd backend
 npm install
-npm test       # Ejecuta las 16 pruebas unitarias Jest
+npm test       # Ejecuta las 41 pruebas unitarias Jest
 npm start      # Inicia el backend en http://localhost:5000
 ```
 
@@ -142,4 +145,4 @@ El proyecto cuenta con un conjunto de pruebas automatizadas con Jest que validan
 cd backend
 npm test
 ```
-*Resultado: 5 Suites de prueba aprobadas, 21 tests pasando exitosamente (incluyendo OpenRouter AI, Tesseract.js OCR y VirusTotal API v3).*
+*Resultado: 10 suites de prueba aprobadas, 41 tests pasando exitosamente (incluyendo OpenRouter AI, Tesseract.js OCR, VirusTotal API v3, Swagger y endpoints REST).*

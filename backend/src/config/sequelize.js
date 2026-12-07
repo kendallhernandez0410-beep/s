@@ -1,19 +1,24 @@
 const { Sequelize } = require('sequelize');
-require('dotenv').config();
+const { getDatabaseConfig } = require('./databaseConfig');
+
+const dbConfig = getDatabaseConfig();
 
 const sequelize = new Sequelize(
-  process.env.DB_NAME || 'safe_link',
-  process.env.DB_USER || 'root',
-  process.env.DB_PASSWORD || '1234',
+  dbConfig.database,
+  dbConfig.user,
+  dbConfig.password,
   {
-    host: process.env.DB_HOST || '127.0.0.1',
-    port: Number(process.env.DB_PORT) || 3306,
+    host: dbConfig.host,
+    port: dbConfig.port,
     dialect: 'mysql',
-    logging: process.env.NODE_ENV === 'development' ? false : false, // Desactivar logs verbose en consola
+    logging: false,
+    dialectOptions: {
+      connectTimeout: dbConfig.connectTimeout
+    },
     pool: {
       max: 10,
       min: 0,
-      acquire: 30000,
+      acquire: 3000,
       idle: 10000
     },
     define: {
@@ -29,7 +34,7 @@ async function testSequelizeConnection() {
     await sequelize.authenticate();
     return true;
   } catch (error) {
-    console.warn('[Sequelize] Advertencia de conexión:', error.message);
+    console.warn('[Sequelize] MySQL no disponible:', error.original?.code || error.name || 'ERROR');
     return false;
   }
 }

@@ -10,6 +10,8 @@ const { redactPII } = require('../utils/piiRedactor');
 const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
 const DEFAULT_TEXT_MODEL = 'google/gemma-4-31b-it:free';
 const DEFAULT_VISION_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
+// Modelo con entrada de audio (input_audio). Verifique en su cuenta de OpenRouter que el modelo esté disponible.
+const DEFAULT_AUDIO_MODEL = 'google/gemini-2.5-flash';
 
 let customClientFactory = null;
 
@@ -30,6 +32,10 @@ function getTextModel() {
 
 function getVisionModel() {
   return (process.env.OPENROUTER_VISION_MODEL || DEFAULT_VISION_MODEL).trim();
+}
+
+function getAudioModel() {
+  return (process.env.OPENROUTER_AUDIO_MODEL || DEFAULT_AUDIO_MODEL).trim();
 }
 
 function createClient(timeoutMs = 20000) {
@@ -56,6 +62,7 @@ function createClient(timeoutMs = 20000) {
  */
 function extractJsonObject(rawText) {
   const cleaned = String(rawText || '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/^```json\s*/i, '')
     .replace(/^```\s*/i, '')
     .replace(/```$/i, '')
@@ -246,9 +253,94 @@ async function askOpenRouterVisionJson({
 
   const safePrompt = redactPII(userPrompt || 'Analiza esta captura de comprobante SINPE Móvil de Costa Rica.');
 
+  const candidateModels = visionModel === 'openrouter/free'
+    ? [visionModel]
+    : [visionModel, 'openrouter/free'];
+
+  let lastError = '';
+  for (const currentModel of candidateModels) {
+    try {
+      const completion = await client.chat.completions.create({
+        model: currentModel,
+        temperature,
+        messages: [
+          {
+            role: 'system',
+            content: `${systemPrompt}\n\nIMPORTANTE: Responde ÚNICAMENTE con un objeto JSON válido, sin explicaciones adicionales ni bloques markdown.`
+          },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: safePrompt },
+              { type: 'image_url', image_url: { url: resolvedImageUrl } }
+            ]
+          }
+        ]
+      });
+
+      const content = completion?.choices?.[0]?.message?.content?.trim();
+      if (!content) {
+        lastError = 'OpenRouter Vision devolvió respuesta vacía.';
+        continue;
+      }
+
+      const parsed = extractJsonObject(content);
+      return {
+        usedOpenRouter: true,
+        model: completion.model || currentModel,
+        parsed
+      };
+    } catch (error) {
+      lastError = `Error con OpenRouter Vision (${currentModel}): ${error.message}`;
+      const status = error?.status || error?.statusCode;
+      if (status !== 429 && status !== 503 && status !== 404) {
+        break;
+      }
+    }
+  }
+
+  return {
+    usedOpenRouter: false,
+    model: visionModel,
+    reason: lastError
+  };
+}
+
+/**
+ * Ejecuta análisis multimodal con un adjunto de imagen o audio.
+ * - image → OPENROUTER_VISION_MODEL (content part `image_url`)
+ * - audio → OPENROUTER_AUDIO_MODEL  (content part `input_audio`; formatos wav, mp3, ogg, flac, m4a)
+ * No hace fallback al router gratuito: ese modelo puede no aceptar audio.
+ */
+async function askOpenRouterMultimodalJson({
+  systemPrompt,
+  userPrompt,
+  attachment,
+  temperature = 0.1,
+  timeoutMs = 30000
+}) {
+  if (!attachment || !attachment.kind) {
+    return { usedOpenRouter: false, model: null, reason: 'No se recibió adjunto multimodal.' };
+  }
+
+  if (process.env.NODE_ENV === 'test' && !customClientFactory && process.env.OPENROUTER_ALLOW_IN_TESTS !== 'true') {
+    return { usedOpenRouter: false, model: null, reason: 'Modo test sin cliente simulado.' };
+  }
+
+  const client = createClient(timeoutMs);
+  const model = attachment.kind === 'audio' ? getAudioModel() : getVisionModel();
+
+  if (!client) {
+    return { usedOpenRouter: false, model, reason: 'OPENROUTER_API_KEY no configurada en .env.' };
+  }
+
+  const mediaPart = attachment.kind === 'audio'
+    ? { type: 'input_audio', input_audio: { data: attachment.base64, format: attachment.format } }
+    : { type: 'image_url', image_url: { url: attachment.dataUrl } };
+
   try {
     const completion = await client.chat.completions.create({
-      model: visionModel,
+      model,
       temperature,
       messages: [
         {
@@ -257,35 +349,23 @@ async function askOpenRouterVisionJson({
         },
         {
           role: 'user',
-          content: [
-            { type: 'text', text: safePrompt },
-            { type: 'image_url', image_url: { url: resolvedImageUrl } }
-          ]
+          content: [{ type: 'text', text: redactPII(userPrompt || '') }, mediaPart]
         }
       ]
     });
 
     const content = completion?.choices?.[0]?.message?.content?.trim();
     if (!content) {
-      return {
-        usedOpenRouter: false,
-        model: visionModel,
-        reason: 'OpenRouter Vision devolvió respuesta vacía.'
-      };
+      return { usedOpenRouter: false, model, reason: 'OpenRouter devolvió una respuesta vacía.' };
     }
 
-    const parsed = extractJsonObject(content);
     return {
       usedOpenRouter: true,
-      model: completion.model || visionModel,
-      parsed
+      model: completion.model || model,
+      parsed: extractJsonObject(content)
     };
   } catch (error) {
-    return {
-      usedOpenRouter: false,
-      model: visionModel,
-      reason: `Error con OpenRouter Vision (${visionModel}): ${error.message}`
-    };
+    return { usedOpenRouter: false, model, reason: `Error con OpenRouter (${model}): ${error.message}` };
   }
 }
 
@@ -293,11 +373,14 @@ module.exports = {
   DEFAULT_BASE_URL,
   DEFAULT_TEXT_MODEL,
   DEFAULT_VISION_MODEL,
+  DEFAULT_AUDIO_MODEL,
   getBaseUrl,
   getTextModel,
   getVisionModel,
+  getAudioModel,
   setOpenRouterClientFactory,
   askOpenRouter,
   askOpenRouterJson,
-  askOpenRouterVisionJson
+  askOpenRouterVisionJson,
+  askOpenRouterMultimodalJson
 };

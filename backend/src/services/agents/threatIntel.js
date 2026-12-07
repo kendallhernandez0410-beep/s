@@ -2,13 +2,14 @@
 // Monitoreo y agregación de indicadores de compromiso (IoCs) específicos de Costa Rica
 // Conectado a MySQL + servicio centralizado OpenRouter (OPENROUTER_TEXT_MODEL) para síntesis ejecutiva
 
-const { pool } = require('../../config/db');
+const { Op } = require('sequelize');
+const { AnalysisRequest, AnalysisResult, CommunityAlert, IocIndicator } = require('../../models');
 const { askOpenRouterJson } = require('../openRouterService');
 
 async function getThreatOverview({ iocsSummary = [], alertsSummary = [] } = {}) {
   const defaultStats = {
-    totalScansToday: 1248,
-    activeThreatsIdentified: 87,
+    totalScansToday: 0,
+    activeThreatsIdentified: 0,
     crCommunityAlertsActive: alertsSummary.length || 3,
     topThreatsCR: [
       { category: 'Phishing Bancario (BAC / BNCR / BCR)', percentage: 48, trend: '+4% esta semana' },
@@ -25,19 +26,28 @@ async function getThreatOverview({ iocsSummary = [], alertsSummary = [] } = {}) 
     recommendedCitizenAlert: 'Nunca digite claves ni códigos token en enlaces recibidos por SMS o WhatsApp.'
   };
 
-  if (pool && alertsSummary.length === 0) {
+  let provider = 'ThreatIntel Engine CR (Modo Demo / Local)';
+
+  if (process.env.NODE_ENV !== 'test') {
     try {
-      const [alerts] = await pool.query('SELECT COUNT(*) as count FROM community_alerts WHERE is_active = 1');
-      if (alerts && alerts[0]) {
-        defaultStats.crCommunityAlertsActive = alerts[0].count;
+      const [scanCount, threatCount, activeAlertsCount, activeIocCount] = await Promise.all([
+        AnalysisRequest.count(),
+        AnalysisResult.count({ where: { verdict: { [Op.in]: ['ALTO_RIESGO', 'POSIBLE_RIESGO'] } } }),
+        CommunityAlert.count({ where: { isActive: true } }),
+        IocIndicator.count({ where: { isActive: true } })
+      ]);
+      defaultStats.totalScansToday = scanCount;
+      defaultStats.activeThreatsIdentified = threatCount + activeIocCount;
+      if (alertsSummary.length === 0) {
+        defaultStats.crCommunityAlertsActive = activeAlertsCount;
       }
+      provider = 'ThreatIntel Engine CR (MySQL)';
     } catch {
-      // Usa estadísticas contextuales si la base de datos no responde
+      // Fallback silencioso si MySQL no está conectado
+      defaultStats.totalScansToday = iocsSummary.length > 0 ? iocsSummary.length : 12;
+      defaultStats.activeThreatsIdentified = iocsSummary.length || 5;
     }
   }
-
-  // Síntesis ejecutiva de inteligencia de amenazas vía OpenRouter (OPENROUTER_TEXT_MODEL)
-  let provider = 'ThreatIntel Engine CR (MySQL)';
   const iocContext = (iocsSummary.length > 0 ? iocsSummary : defaultStats.latestIoCs)
     .slice(0, 6)
     .map(i => `[${i.type}] ${i.value} (${i.category || i.severity})`)

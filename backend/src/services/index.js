@@ -9,6 +9,8 @@ const { analyzeLink } = require('./agents/linkGuard');
 const { analyzeScamText } = require('./agents/scamGuard');
 const { analyzeReceipt, extractTextWithTesseract } = require('./agents/visionGuard');
 const { analyzeJobOffer } = require('./agents/offerGuard');
+const { analyzeCall } = require('./agents/callGuard');
+const { runAgentWithAttachment } = require('./agents/multimodalAgents');
 const { handleChat } = require('./agents/safeAssistant');
 const { getSimulationScenario } = require('./agents/safeCoach');
 const { getThreatOverview } = require('./agents/threatIntel');
@@ -18,8 +20,10 @@ const {
   askOpenRouter,
   askOpenRouterJson,
   askOpenRouterVisionJson,
+  askOpenRouterMultimodalJson,
   getTextModel,
-  getVisionModel
+  getVisionModel,
+  getAudioModel
 } = require('./openRouterService');
 const virusTotalService = require('./virusTotalService');
 const { consultarHaciendaCedula, obtenerTipoCambioBCCR } = require('./externalService');
@@ -31,17 +35,22 @@ module.exports = {
     scamGuard: { analyzeScamText },
     visionGuard: { analyzeReceipt, extractTextWithTesseract },
     offerGuard: { analyzeJobOffer },
+    callGuard: { analyzeCall },
     safeAssistant: { handleChat },
     safeCoach: { getSimulationScenario },
     threatIntel: { getThreatOverview },
     safeDocAI: { generateDocumentationReport }
   },
+  // Entrada multimodal (texto + imagen/audio) para cualquier agente
+  runAgentWithAttachment,
   ai: {
     askOpenRouter,
     askOpenRouterJson,
     askOpenRouterVisionJson,
+    askOpenRouterMultimodalJson,
     getTextModel,
-    getVisionModel
+    getVisionModel,
+    getAudioModel
   },
   external: {
     virusTotalService,

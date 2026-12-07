@@ -1,17 +1,13 @@
 const mysql = require('mysql2/promise');
-require('dotenv').config();
+const { getDatabaseConfig } = require('./databaseConfig');
 
-// Configuración de pool con reconexión y fallback de memoria si la BD no está disponible
+// Este pool comparte exactamente las mismas credenciales y base que Sequelize.
 let pool = null;
 
 function createPool() {
   try {
     pool = mysql.createPool({
-      host: process.env.DB_HOST || '127.0.0.1',
-      port: Number(process.env.DB_PORT) || 3306,
-      user: process.env.DB_USER || 'root',
-      password: process.env.DB_PASSWORD || '',
-      database: process.env.DB_NAME || 'safelink_db',
+      ...getDatabaseConfig(),
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
@@ -19,7 +15,7 @@ function createPool() {
       keepAliveInitialDelay: 0
     });
   } catch (error) {
-    console.warn('[DB] Warning creating MySQL pool:', error.message);
+    console.warn('[DB] No se pudo crear el pool MySQL:', error.code || error.name || 'ERROR');
   }
 }
 
@@ -33,6 +29,7 @@ async function checkDbConnection() {
     connection.release();
     return true;
   } catch (error) {
+    console.warn('[DB] MySQL no disponible:', error.code || error.name || 'ERROR');
     return false;
   }
 }

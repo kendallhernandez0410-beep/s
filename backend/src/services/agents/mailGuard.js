@@ -8,24 +8,45 @@ const { askOpenRouterJson } = require('../openRouterService');
 async function analyzeMail({ from, subject, body, headers }) {
   const cleanBody = redactPII(body || '');
   const cleanSubject = redactPII(subject || '');
-  const cleanFrom = from || '';
+  const cleanFrom = (from || '').trim();
   const cleanHeaders = typeof headers === 'string' ? redactPII(headers) : (headers ? redactPII(JSON.stringify(headers)) : '');
+
+  if (!cleanFrom && !cleanSubject && !cleanBody.trim() && !cleanHeaders.trim()) {
+    return {
+      agent: 'mailGuard',
+      displayName: 'MailGuard AI',
+      status: 'FAILED',
+      provider: 'Motor Heurístico CR',
+      riskScore: 0,
+      verdict: 'SEGURO',
+      findings: ['No se proporcionó contenido, asunto ni remitente del correo para analizar.'],
+      recommendation: 'Pegue el contenido o los encabezados del correo que desea inspeccionar.',
+      crContextApplied: true
+    };
+  }
 
   const findings = [];
   let riskScore = 0;
 
   // 1. Análisis de remitente y suplantación de dominio bancario/estatal de CR
-  const legitDomains = ['baccredomatic.com', 'bncr.fi.cr', 'bancobcr.com', 'bancopopular.fi.cr', 'hacienda.go.cr', 'oij.go.cr', 'ccss.sa.cr'];
+  const legitDomains = [
+    'baccredomatic.com', 'bncr.fi.cr', 'bancobcr.com', 'bancopopular.fi.cr',
+    'hacienda.go.cr', 'oij.go.cr', 'ccss.sa.cr', 'bccr.fi.cr', 'kolbi.cr'
+  ];
   const fromLower = cleanFrom.toLowerCase();
 
   const domainMatch = fromLower.match(/@([a-zA-Z0-9.-]+)/);
   const senderDomain = domainMatch ? domainMatch[1] : '';
 
   if (senderDomain) {
-    const isImpersonating = legitDomains.some(d => {
-      const brand = d.split('.')[0];
-      return senderDomain.includes(brand) && senderDomain !== d;
-    });
+    const isOfficialSender = legitDomains.some(
+      (d) => senderDomain === d || senderDomain.endsWith(`.${d}`)
+    );
+    const brandTokens = [
+      /(^|[.-])bac([.-]|$)/i, /baccredomatic/i, /bncr/i, /bancobcr/i,
+      /bancopopular/i, /hacienda/i, /(^|[.-])oij([.-]|$)/i, /(^|[.-])ccss([.-]|$)/i, /sinpe/i, /kolbi/i
+    ];
+    const isImpersonating = !isOfficialSender && brandTokens.some((rx) => rx.test(senderDomain));
 
     if (isImpersonating) {
       riskScore += 45;
@@ -42,6 +63,10 @@ async function analyzeMail({ from, subject, body, headers }) {
     if (/dkim=(fail|none)/i.test(cleanHeaders)) {
       riskScore += 25;
       findings.push('Firma criptográfica DKIM ausente o inválida en los encabezados.');
+    }
+    if (/dmarc=(fail|reject|quarantine)/i.test(cleanHeaders)) {
+      riskScore += 25;
+      findings.push('Política DMARC fallida en la autenticación del dominio remitente.');
     }
   }
 

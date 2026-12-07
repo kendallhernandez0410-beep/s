@@ -6,24 +6,38 @@ const { redactPII } = require('../../utils/piiRedactor');
 const { askOpenRouterJson } = require('../openRouterService');
 
 async function analyzeJobOffer({ offerText, companyName }) {
-  const cleanText = redactPII(offerText || '');
+  const cleanText = redactPII(offerText || '').trim();
+  if (!cleanText) {
+    return {
+      agent: 'offerGuard',
+      displayName: 'OfferGuard AI',
+      status: 'FAILED',
+      provider: 'Motor Heurístico CR',
+      riskScore: 0,
+      verdict: 'SEGURO',
+      findings: ['Descripción de la oferta vacía o no proporcionada.'],
+      recommendation: 'Pegue la oferta laboral o comercial que desea evaluar.',
+      companyEvaluated: companyName || 'No indicada'
+    };
+  }
+
   const findings = [];
   let riskScore = 0;
 
   // Modus operandi frecuentes en reclutamiento fraudulento en Costa Rica
   const offerRedFlags = [
     {
-      regex: /(pago en d[oó]lares diarios|gane de \$100 a \$500 por d[ií]a|sin experiencia previa)/i,
+      regex: /(pago en d[oó]lares diarios|gane de \$?\d+.*por d[ií]a|ingresos? f[aá]ciles?|sin experiencia previa)/i,
       score: 35,
       desc: 'Salario o retribución económica inverosímil para tareas sencillas no calificadas.'
     },
     {
-      regex: /(dar likes a videos|evaluar productos de amazon|calificar hoteles)/i,
+      regex: /(dar likes a videos|evaluar productos de amazon|calificar hoteles|misiones prepagadas)/i,
       score: 45,
       desc: 'Esquema de tareas fraudulentas (Click-farm scam) que exige depósitos para "desbloquear comisiones acumuladas".'
     },
     {
-      regex: /(comprar equipo de trabajo|dep[oó]sito para ex[aá]menes m[eé]dicos|pago de uniforme previo)/i,
+      regex: /(comprar equipo de trabajo|dep[oó]sito.*ex[aá]menes m[eé]dicos|pago de uniforme previo|inversi[oó]n inicial|dep[oó]sito previo)/i,
       score: 50,
       desc: 'Violación laboral y estafa: exigencia de pagos adelantados a la persona candidata antes de iniciar labores.'
     },
@@ -31,6 +45,11 @@ async function analyzeJobOffer({ offerText, companyName }) {
       regex: /(telegram|contacto exclusivamente por whatsapp|sin entrevista formal)/i,
       score: 25,
       desc: 'Canales informales de contratación que evitan correos corporativos y registros patronales en la CCSS.'
+    },
+    {
+      regex: /(rentabilidad garantizada|duplica tu inversi[oó]n|cripto.*sin riesgo)/i,
+      score: 45,
+      desc: 'Promesa de rendimientos financieros garantizados típica de esquemas Ponzi o piramidales.'
     }
   ];
 

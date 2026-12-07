@@ -9,7 +9,7 @@ const swaggerSpec = {
     title: 'SafeLink AI · API de Prevención de Fraudes Digitales (Costa Rica)',
     version: '1.0.0',
     description:
-      'API REST oficial de SafeLink AI ("Antes de confiar, verifica"). Incluye autenticación JWT (30m + JTI revocation) con bcrypt factor 12, autorización RBAC por roles, 8 agentes especializados conectados a OpenRouter (texto + visión Base64/URL), SafeDoc AI (documentación automática), OCR con Tesseract.js, APIs reales de Costa Rica (Ministerio de Hacienda y BCCR), cumplimiento Ley 8968 y webhooks de n8n.',
+      'API REST oficial de SafeLink AI ("Antes de confiar, verifica"). Incluye autenticación JWT (30m + JTI revocation) con bcrypt factor 12, autorización RBAC por roles, 9 agentes especializados conectados a OpenRouter (entrada de texto, imagen o audio), SafeDoc AI (documentación automática), OCR con Tesseract.js, APIs reales de Costa Rica (Ministerio de Hacienda y BCCR), cumplimiento Ley 8968 y webhooks de n8n.',
     contact: {
       name: 'Equipo SafeLink AI · Costa Rica',
       email: 'contacto@safelink.cr'
@@ -128,6 +128,40 @@ const swaggerSpec = {
         responses: { 200: { description: 'Perfil actualizado' } }
       }
     },
+    '/api/auth/recover-password': {
+      post: {
+        tags: ['Autenticación y Ley 8968'],
+        summary: 'Solicitar token de recuperación de contraseña (15m)',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { type: 'object', required: ['email'], properties: { email: { type: 'string' } } }
+            }
+          }
+        },
+        responses: { 200: { description: 'Instrucciones generadas' } }
+      }
+    },
+    '/api/auth/reset-password': {
+      post: {
+        tags: ['Autenticación y Ley 8968'],
+        summary: 'Restablecer contraseña mediante resetToken JWT',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['resetToken', 'newPassword'],
+                properties: { resetToken: { type: 'string' }, newPassword: { type: 'string' } }
+              }
+            }
+          }
+        },
+        responses: { 200: { description: 'Contraseña actualizada' }, 400: { description: 'Token inválido' } }
+      }
+    },
     '/api/auth/request-data-deletion': {
       post: {
         tags: ['Autenticación y Ley 8968'],
@@ -185,6 +219,15 @@ const swaggerSpec = {
         tags: ['Análisis y Bloqueo Activo'],
         summary: 'Consultar historial reciente de análisis desde MySQL',
         responses: { 200: { description: 'Lista de análisis persistidos' } }
+      }
+    },
+    '/api/analysis/history/{id}': {
+      delete: {
+        tags: ['Análisis y Bloqueo Activo'],
+        summary: 'Eliminar un análisis del historial (propietario o ROLE_ADMIN)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: { description: 'Análisis eliminado' }, 403: { description: 'No autorizado' } }
       }
     },
     '/api/analysis/dashboard-metrics': {
@@ -324,11 +367,43 @@ const swaggerSpec = {
         responses: { 200: { description: 'Módulos publicados' } }
       }
     },
+    '/api/academy/lessons/{id}': {
+      get: {
+        tags: ['Academia Digital'],
+        summary: 'Obtener detalle completo y quiz de una lección',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: { 200: { description: 'Detalle de lección' } }
+      }
+    },
+    '/api/academy/lessons/{id}/complete': {
+      post: {
+        tags: ['Academia Digital'],
+        summary: 'Registrar completitud y puntaje de quiz en la Academia',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: { 200: { description: 'Progreso guardado' } }
+      }
+    },
     '/api/governance/policies': {
       get: {
         tags: ['Gobernanza y Auditoría RBAC'],
         summary: 'Consultar políticas éticas de IA publicadas en MySQL',
         responses: { 200: { description: 'Políticas de gobernanza' } }
+      },
+      post: {
+        tags: ['Gobernanza y Auditoría RBAC'],
+        summary: 'Crear nueva política ética (Exclusivo ROLE_ADMIN)',
+        security: [{ bearerAuth: [] }],
+        responses: { 201: { description: 'Política registrada' } }
+      }
+    },
+    '/api/governance/policies/{id}/publish': {
+      patch: {
+        tags: ['Gobernanza y Auditoría RBAC'],
+        summary: 'Publicar política ética (Exclusivo ROLE_ADMIN)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: { 200: { description: 'Política publicada' } }
       }
     },
     '/api/governance/rag-documents': {
@@ -336,6 +411,29 @@ const swaggerSpec = {
         tags: ['Gobernanza y Auditoría RBAC'],
         summary: 'Base de conocimiento RAG contextualizada a Costa Rica',
         responses: { 200: { description: 'Documentos RAG activos' } }
+      },
+      post: {
+        tags: ['Gobernanza y Auditoría RBAC'],
+        summary: 'Agregar documento a la base RAG (ROLE_ADMIN y ROLE_SECURITY_ANALYST)',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['title', 'category', 'content'],
+                properties: {
+                  title: { type: 'string', example: 'Teléfonos oficiales OIJ' },
+                  category: { type: 'string', example: 'TELEFONOS_OFICIALES' },
+                  content: { type: 'string', example: 'Línea confidencial del OIJ: 800-8000-645.' },
+                  metadata: { type: 'object' }
+                }
+              }
+            }
+          }
+        },
+        responses: { 201: { description: 'Documento RAG creado y auditado' }, 403: { description: 'Acceso restringido por rol' } }
       }
     },
     '/api/governance/users': {
@@ -352,6 +450,123 @@ const swaggerSpec = {
         summary: 'Bitácora inmutable de auditoría (Exclusivo ROLE_AUDITOR y ROLE_ADMIN)',
         security: [{ bearerAuth: [] }],
         responses: { 200: { description: 'Eventos de auditoría' }, 403: { description: 'Acceso restringido por rol' } }
+      }
+    },
+    '/api/agents/{code}/analyze': {
+      post: {
+        tags: ['Agentes IA (OpenRouter)'],
+        summary: 'Análisis multimodal de cualquier agente: texto y/o adjunto de imagen o audio',
+        description: 'Códigos: mailGuard, linkGuard, scamGuard, callGuard, visionGuard, offerGuard, safeAssistant, safeCoach, threatIntel. Los formatos se detectan por firma binaria (PNG, JPG, WEBP, GIF, WAV, MP3, OGG, FLAC, M4A; máx. 10 MB). visionGuard solo admite imágenes de comprobantes SINPE. Sin OPENROUTER_API_KEY, un adjunto no analizado nunca devuelve SEGURO.',
+        security: [{ bearerAuth: [] }, {}],
+        parameters: [{ name: 'code', in: 'path', required: true, schema: { type: 'string', enum: ['mailGuard', 'linkGuard', 'scamGuard', 'callGuard', 'visionGuard', 'offerGuard', 'safeAssistant', 'safeCoach', 'threatIntel'] } }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                properties: {
+                  text: { type: 'string', description: 'Texto a analizar (URL, correo, mensaje, oferta o pregunta).' },
+                  attachment: { type: 'string', format: 'binary', description: 'Imagen o audio (opcional si se envía texto).' }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          200: { description: 'Resultado del agente con attachmentAnalysis cuando aplica' },
+          400: { description: 'Falta texto o adjunto' },
+          404: { description: 'Agente desconocido' },
+          413: { description: 'Adjunto mayor a 10 MB' },
+          415: { description: 'Formato no soportado para ese agente' }
+        }
+      }
+    },
+    '/api/agents/threat-intel/alerts': {
+      post: {
+        tags: ['Agentes IA (OpenRouter)'],
+        summary: 'Publicar alerta comunitaria ThreatIntel CR (ROLE_ADMIN y ROLE_SECURITY_ANALYST)',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['title', 'category', 'severity', 'description', 'recommendedAction'],
+                properties: {
+                  title: { type: 'string', example: 'Llamadas falsas del OIJ' },
+                  category: { type: 'string', enum: ['SINPE_MOVIL', 'PHISHING_BANCARIO', 'FALSA_OFERTA', 'ESTAFA_HACIENDA', 'LLAMADA_CARCELARIA'] },
+                  severity: { type: 'string', enum: ['INFORMATIVA', 'MODERADA', 'CRITICA'] },
+                  description: { type: 'string' },
+                  recommendedAction: { type: 'string' },
+                  targetInstitutions: { type: 'string' }
+                }
+              }
+            }
+          }
+        },
+        responses: { 201: { description: 'Alerta publicada' }, 403: { description: 'Acceso restringido por rol' } }
+      }
+    },
+    '/api/reports/{id}/status': {
+      patch: {
+        tags: ['Reportes y SafeDoc AI'],
+        summary: 'Cambiar estado de un reporte ciudadano (ROLE_ADMIN y ROLE_SECURITY_ANALYST)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['status'],
+                properties: { status: { type: 'string', enum: ['RECIBIDO', 'EN_REVISION', 'CONFIRMADO', 'DESCARTADO'] } }
+              }
+            }
+          }
+        },
+        responses: { 200: { description: 'Estado actualizado y auditado' }, 403: { description: 'Acceso restringido por rol' } }
+      }
+    },
+    '/api/academy/progress': {
+      get: {
+        tags: ['Academia Digital'],
+        summary: 'Progreso del usuario autenticado en la Academia',
+        security: [{ bearerAuth: [] }],
+        responses: { 200: { description: 'Lecciones completadas y puntajes' }, 401: { description: 'Token requerido' } }
+      }
+    },
+    '/api/governance/users/{id}': {
+      patch: {
+        tags: ['Gobernanza y Auditoría RBAC'],
+        summary: 'Activar/desactivar usuario o cambiar su rol (Exclusivo ROLE_ADMIN)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  isActive: { type: 'boolean' },
+                  role: { type: 'string', enum: ['ROLE_ADMIN', 'ROLE_SECURITY_ANALYST', 'ROLE_USER', 'ROLE_AUDITOR'] }
+                }
+              }
+            }
+          }
+        },
+        responses: { 200: { description: 'Usuario actualizado y auditado' }, 403: { description: 'Acceso restringido por rol' } }
+      }
+    },
+    '/api/governance/data-deletion-requests': {
+      get: {
+        tags: ['Gobernanza y Auditoría RBAC'],
+        summary: 'Solicitudes de eliminación de datos (ROLE_ADMIN y ROLE_AUDITOR)',
+        security: [{ bearerAuth: [] }],
+        responses: { 200: { description: 'Solicitudes pendientes y procesadas' }, 403: { description: 'Acceso restringido por rol' } }
       }
     },
     '/api/webhooks/n8n-alert-trigger': {

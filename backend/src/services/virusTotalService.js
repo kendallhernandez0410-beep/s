@@ -129,7 +129,15 @@ class VirusTotalService {
       }
     });
 
-    if (lower.includes('@') || lower.split('.').length > 4) {
+    let hostname = '';
+    try {
+      const parsed = new URL(/^https?:\/\//i.test(lower) ? lower : `https://${lower}`);
+      hostname = parsed.hostname;
+    } catch {
+      hostname = lower;
+    }
+
+    if (lower.includes('@') || hostname.split('.').length > 4) {
       positives += 8;
       details.push('Estructura de subdominios anómalos o caracteres de engaño en URL');
     }

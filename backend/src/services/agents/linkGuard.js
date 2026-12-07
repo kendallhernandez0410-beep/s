@@ -40,21 +40,56 @@ async function analyzeLink({ url }) {
     findings.push(...vtResult.details);
   }
 
-  // 3. Detección de caracteres homógrafos y Typosquatting bancario de Costa Rica
-  const bankPatterns = ['bac', 'bancobcr', 'bncr', 'popular', 'kolbi', 'liberty', 'hacienda', 'ccss', 'sinpe'];
-  const urlLower = rawUrl.toLowerCase();
+  // 3. Detección de caracteres homógrafos y Typosquatting bancario de Costa Rica (solo sobre hostname real)
+  const officialDomains = [
+    'baccredomatic.com', 'bncr.fi.cr', 'bancobcr.com', 'bancopopular.fi.cr',
+    'hacienda.go.cr', 'ccss.sa.cr', 'oij.go.cr', 'kolbi.cr',
+    'libertycr.com', 'bccr.fi.cr', 'davivienda.cr', 'scotiabankcr.com'
+  ];
 
-  bankPatterns.forEach(bank => {
-    if (
-      urlLower.includes(bank) &&
-      !urlLower.includes('.fi.cr') &&
-      !urlLower.includes('.go.cr') &&
-      !urlLower.includes('baccredomatic.com')
-    ) {
-      riskScore += 35;
-      findings.push(`Uso de palabra clave institucional ("${bank}") en un dominio que no pertenece a los registros oficiales de Costa Rica.`);
+  let hostname = '';
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`);
+    hostname = parsed.hostname.toLowerCase();
+  } catch {
+    hostname = rawUrl.toLowerCase().split('/')[0];
+  }
+
+  const isOfficialDomain = officialDomains.some(
+    (domain) => hostname === domain || hostname.endsWith(`.${domain}`)
+  );
+
+  if (hostname.includes('xn--')) {
+    riskScore += 45;
+    findings.push('Dominio con codificación Punycode (posible ataque de caracteres homógrafos IDN).');
+  }
+
+  if (!isOfficialDomain) {
+    const brandRules = [
+      { label: 'bac', regex: /(^|[.-])bac([.-]|$)|baccredomatic|baccr/i },
+      { label: 'bancobcr', regex: /bancobcr|bcr-?(seguridad|virtual|login)/i },
+      { label: 'bncr', regex: /bncr|banconacional/i },
+      { label: 'popular', regex: /bancopopular|(^|[.-])popular([.-]|$)/i },
+      { label: 'kolbi', regex: /kolbi/i },
+      { label: 'liberty', regex: /libertycr|liberty-?(cr|factura|pago)/i },
+      { label: 'hacienda', regex: /hacienda/i },
+      { label: 'ccss', regex: /(^|[.-])ccss([.-]|$)/i },
+      { label: 'sinpe', regex: /sinpe/i },
+      { label: 'oij', regex: /(^|[.-])oij([.-]|$)/i }
+    ];
+
+    brandRules.forEach((rule) => {
+      if (rule.regex.test(hostname)) {
+        riskScore += 35;
+        findings.push(`Uso de palabra clave institucional ("${rule.label}") en un dominio ("${hostname}") que no pertenece a los registros oficiales de Costa Rica.`);
+      }
+    });
+
+    if (/\.(xyz|top|club|info|click|tk|ml)$/i.test(hostname) && riskScore > 0) {
+      riskScore += 15;
+      findings.push('El dominio utiliza un TLD de alto riesgo frecuentemente asociado a campañas de phishing.');
     }
-  });
+  }
 
   // 4. Análisis semántico de phishing y homógrafos vía OpenRouter (OPENROUTER_TEXT_MODEL)
   let provider = vtResult.source;

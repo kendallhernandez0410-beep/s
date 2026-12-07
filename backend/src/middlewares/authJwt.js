@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { BlacklistedToken } = require('../models');
+const { store } = require('../services/demoStore');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'safelink_cr_hyper_secure_jwt_secret_token_key_2026!';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '30m';
@@ -54,8 +55,15 @@ async function verifyToken(req, res, next) {
       });
     }
 
-    // Verificar si el token fue revocado en logout
+    // Verificar si el token fue revocado en logout (MySQL o almacén demo)
     if (decoded.jti) {
+      if (store.blacklistedTokens.has(decoded.jti)) {
+        return res.status(401).json({
+          success: false,
+          code: 'TOKEN_REVOKED',
+          message: 'La sesión ha sido cerrada previamente. Inicie sesión nuevamente.'
+        });
+      }
       try {
         const revoked = await BlacklistedToken.findOne({ where: { tokenJti: decoded.jti } });
         if (revoked) {
@@ -88,15 +96,21 @@ async function optionalToken(req, res, next) {
     try {
       const decoded = jwt.verify(parts[1], JWT_SECRET);
       if (decoded.jti) {
-        const revoked = await BlacklistedToken.findOne({ where: { tokenJti: decoded.jti } });
-        if (!revoked) {
-          req.user = decoded;
-          req.rawToken = parts[1];
-        } else {
+        if (store.blacklistedTokens.has(decoded.jti)) {
           req.user = null;
+        } else {
+          try {
+            const revoked = await BlacklistedToken.findOne({ where: { tokenJti: decoded.jti } });
+            req.user = revoked ? null : decoded;
+            if (!revoked) req.rawToken = parts[1];
+          } catch {
+            req.user = decoded;
+            req.rawToken = parts[1];
+          }
         }
       } else {
         req.user = decoded;
+        req.rawToken = parts[1];
       }
     } catch (e) {
       req.user = null;

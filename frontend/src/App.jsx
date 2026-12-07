@@ -1,18 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldCheck, Activity, Search, AlertTriangle, ShieldAlert, CheckCircle2,
   FileText, Users, Eye, Database, Lock, Mail, Link as LinkIcon, MessageSquare,
   Image as ImageIcon, Briefcase, Bot, GraduationCap, ChevronRight, Download,
   ArrowRight, Shield, Layers, HelpCircle, AlertOctagon, History, UserCheck,
   Smartphone, Monitor, LogOut, CheckSquare, Sparkles, Filter, RefreshCw,
-  Sun, Moon, Menu, X, Building2, DollarSign
+  Sun, Moon, Menu, X, Building2, DollarSign, Trash2, Plus
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { useTheme } from './context/ThemeContext';
 
 export default function App() {
-  const { user, login, logout } = useAuth();
+  const { user, login, logout, updateUser } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const chatEndRef = useRef(null);
 
   // Determina el dashboard exclusivo según el rol de la sesión iniciada
   const getDashboardForRole = (role) => {
@@ -32,12 +33,17 @@ export default function App() {
   const navigateTo = (screenId) => {
     setActiveScreen(screenId);
     setAgentResult(null);
+    setAgentError('');
+    setAuthMsg({ text: '', isError: false });
+    setRegMsg({ text: '', isError: false });
+    setResetMsg({ text: '', isError: false });
+    setProfileMsg({ text: '', isError: false });
     setMobileMenuOpen(false);
   };
 
   // Guardia estricta de sesión y autorización por rol (RBAC en interfaz)
   useEffect(() => {
-    const publicScreens = ['01 Login', '02 Registro', '03 Recuperación', '18 Política de privacidad', '19 Términos y condiciones'];
+    const publicScreens = ['01 Login', '02 Registro', '03 Recuperación', '18 Política de privacidad', '19 Términos y condiciones', '21 Estado de baja'];
     if (!user) {
       if (!publicScreens.includes(activeScreen)) {
         setActiveScreen('01 Login');
@@ -69,26 +75,38 @@ export default function App() {
   // Estados de inputs
   const [loginEmail, setLoginEmail] = useState('admin@safelink.cr');
   const [loginPass, setLoginPass] = useState('SafeLink2026!');
+  const [authLoading, setAuthLoading] = useState(false);
   const [authMsg, setAuthMsg] = useState({ text: '', isError: false });
 
   // Registro (RF-01)
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
+  const [regPhone, setRegPhone] = useState('');
   const [regPass, setRegPass] = useState('');
   const [regTerms, setRegTerms] = useState(true);
+  const [regLoading, setRegLoading] = useState(false);
+  const [regMsg, setRegMsg] = useState({ text: '', isError: false });
 
   // Recuperación (RF-03)
   const [recoverEmail, setRecoverEmail] = useState('');
   const [recoverMsg, setRecoverMsg] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [resetMsg, setResetMsg] = useState({ text: '', isError: false });
 
-  // Perfil (RF-19)
-  const [profileName, setProfileName] = useState(user?.fullName || 'Carlos Solano (Admin)');
-  const [profileMsg, setProfileMsg] = useState('');
+  // Perfil (RF-19) - Sincronizado siempre con la sesión activa
+  const [profileName, setProfileName] = useState(user?.fullName || '');
+  const [profilePhone, setProfilePhone] = useState(user?.phoneNumber || '');
+  const [profileMsg, setProfileMsg] = useState({ text: '', isError: false });
+
+  useEffect(() => {
+    setProfileName(user?.fullName || '');
+    setProfilePhone(user?.phoneNumber || '');
+  }, [user]);
 
   // Historial Real (RF-14) + Búsqueda y Filtros
   const [historyList, setHistoryList] = useState([]);
+  const [historyActionMsg, setHistoryActionMsg] = useState({ text: '', isError: false });
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('TODOS');
@@ -101,11 +119,16 @@ export default function App() {
   ]);
   const [weeklyActivity, setWeeklyActivity] = useState([]);
 
-  // Agentes (Escáner + VisionGuard archivo Base64 / URL)
+  // Agentes (Escáner + MailGuard extra + OfferGuard extra + VisionGuard archivo Base64 / URL)
   const [agentInput, setAgentInput] = useState('');
+  const [mailFrom, setMailFrom] = useState('');
+  const [mailSubject, setMailSubject] = useState('');
+  const [mailHeaders, setMailHeaders] = useState('');
+  const [offerCompany, setOfferCompany] = useState('');
   const [receiptFile, setReceiptFile] = useState(null);
   const [receiptImageUrl, setReceiptImageUrl] = useState('');
   const [agentLoading, setAgentLoading] = useState(false);
+  const [agentError, setAgentError] = useState('');
   const [agentResult, setAgentResult] = useState(null);
 
   // Agente 6: SafeAssistant Chat interactivo
@@ -121,11 +144,22 @@ export default function App() {
 
   // Agente 7: SafeCoach Simulador interactivo
   const [coachCategory, setCoachCategory] = useState('SINPE_MOVIL');
+  const [coachDifficulty, setCoachDifficulty] = useState('MEDIA');
   const [coachScenario, setCoachScenario] = useState(null);
+  const [coachLoading, setCoachLoading] = useState(false);
+  const [coachError, setCoachError] = useState('');
   const [coachSelectedOption, setCoachSelectedOption] = useState(null);
 
   // Agente 8: ThreatIntel CR + Centro de Amenazas
   const [threatOverview, setThreatOverview] = useState(null);
+  const [alertForm, setAlertForm] = useState({
+    title: '',
+    category: 'PHISHING_BANCARIO',
+    severity: 'MODERADA',
+    description: '',
+    recommendedAction: ''
+  });
+  const [alertMsg, setAlertMsg] = useState({ text: '', isError: false });
 
   // Reportes Ciudadanos (Pantalla 13)
   const [reportsList, setReportsList] = useState([]);
@@ -135,7 +169,7 @@ export default function App() {
     scamEvidence: '',
     lossAmountCrc: ''
   });
-  const [reportMsg, setReportMsg] = useState('');
+  const [reportMsg, setReportMsg] = useState({ text: '', isError: false });
 
   // SafeDoc AI: Generador Automático de Documentación con IA (OpenRouter + MySQL)
   const [aiDocType, setAiDocType] = useState('EJECUTIVO_CIBERSEGURIDAD');
@@ -144,19 +178,37 @@ export default function App() {
   const [aiDocResult, setAiDocResult] = useState(null);
   const [aiDocError, setAiDocError] = useState('');
 
-  // Academia Digital (Pantalla 12)
+  // Academia Digital (Pantalla 12) + Quiz interactivo y progreso
   const [academyModules, setAcademyModules] = useState([]);
+  const [academyActionMsg, setAcademyActionMsg] = useState({ text: '', isError: false });
+  const [activeLesson, setActiveLesson] = useState(null);
+  const [lessonQuizChoice, setLessonQuizChoice] = useState(null);
+  const [completedLessonIds, setCompletedLessonIds] = useState([]);
 
   // Administración (14), RAG (15), Gobernanza (16), Bajas Ley 8968 (22)
   const [agentsStatus, setAgentsStatus] = useState([]);
+  const [openRouterConfigured, setOpenRouterConfigured] = useState(false);
   const [adminUsers, setAdminUsers] = useState([]);
   const [adminError, setAdminError] = useState('');
+  const [adminActionMsg, setAdminActionMsg] = useState({ text: '', isError: false });
   const [ragDocs, setRagDocs] = useState([]);
+  const [ragForm, setRagForm] = useState({ title: '', category: 'MODUS_OPERANDI', content: '' });
+  const [ragMsg, setRagMsg] = useState({ text: '', isError: false });
   const [govPolicies, setGovPolicies] = useState([]);
+  const [policyForm, setPolicyForm] = useState({ version: '', title: '', content: '' });
+  const [policyMsg, setPolicyMsg] = useState({ text: '', isError: false });
+  const [deletionResult, setDeletionResult] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('safelink_deletion_result')) || { ok: null, message: '' };
+    } catch {
+      return { ok: null, message: '' };
+    }
+  });
   const [auditLogs, setAuditLogs] = useState([]);
   const [govError, setGovError] = useState('');
   const [deletionRequests, setDeletionRequests] = useState([]);
   const [deletionError, setDeletionError] = useState('');
+  const [deletionActionMsg, setDeletionActionMsg] = useState('');
 
   // APIs Externas Oficiales de Costa Rica (Hacienda & BCCR)
   const [haciendaCedula, setHaciendaCedula] = useState('3101012019');
@@ -205,21 +257,29 @@ export default function App() {
     { id: '30 ThreatIntel', label: 'ThreatIntel' }
   ];
 
-  // Cargar métricas dinámicas y actividad semanal real desde MySQL
+  // Auto-scroll del chat SafeAssistant
   useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages, chatLoading]);
+
+  // Cargar métricas dinámicas y actividad semanal real desde MySQL (con token JWT)
+  useEffect(() => {
+    if (!user) return;
+    const token = localStorage.getItem('safelink_token');
+    const authHeaders = token ? { 'Authorization': `Bearer ${token}` } : {};
     let roleQuery = 'ROLE_USER';
     if (activeScreen.includes('analista')) roleQuery = 'ROLE_SECURITY_ANALYST';
     else if (activeScreen.includes('administrador')) roleQuery = 'ROLE_ADMIN';
     else if (activeScreen.includes('auditor')) roleQuery = 'ROLE_AUDITOR';
 
-    fetch(`/api/analysis/dashboard-metrics?role=${roleQuery}`)
+    fetch(`/api/analysis/dashboard-metrics?role=${roleQuery}`, { headers: authHeaders })
       .then(res => res.json())
       .then(d => {
         if (d.success && d.metrics) setDashboardMetrics(d.metrics);
         if (d.success && Array.isArray(d.weeklyActivity)) setWeeklyActivity(d.weeklyActivity);
       })
       .catch(() => {});
-  }, [activeScreen]);
+  }, [activeScreen, user]);
 
   // Cargar datos reales de MySQL según la pantalla activa
   useEffect(() => {
@@ -227,7 +287,7 @@ export default function App() {
     const authHeaders = token ? { 'Authorization': `Bearer ${token}` } : {};
 
     if (activeScreen === '09 Historial' || activeScreen.includes('Dashboard')) {
-      fetch('/api/analysis/history')
+      fetch('/api/analysis/history', { headers: authHeaders })
         .then(res => res.json())
         .then(d => { if (d.success && d.data) setHistoryList(d.data); })
         .catch(() => {});
@@ -245,6 +305,16 @@ export default function App() {
         .then(res => res.json())
         .then(d => { if (d.success && d.data) setAcademyModules(d.data); })
         .catch(() => {});
+      if (token) {
+        fetch('/api/academy/progress', { headers: authHeaders })
+          .then(res => res.json())
+          .then(d => {
+            if (d.success && Array.isArray(d.data)) {
+              setCompletedLessonIds(d.data.filter(p => p.completed).map(p => p.lessonId));
+            }
+          })
+          .catch(() => {});
+      }
     }
 
     if (activeScreen === '13 Reportes') {
@@ -258,7 +328,12 @@ export default function App() {
       setAdminError('');
       fetch('/api/agents/status')
         .then(res => res.json())
-        .then(d => { if (d.success && d.data) setAgentsStatus(d.data); })
+        .then(d => {
+          if (d.success && d.data) {
+            setAgentsStatus(d.data);
+            setOpenRouterConfigured(Boolean(d.openRouterConfigured));
+          }
+        })
         .catch(() => {});
 
       fetch('/api/governance/users', { headers: authHeaders })
@@ -305,7 +380,7 @@ export default function App() {
     }
 
     if (activeScreen === '29 SafeCoach') {
-      loadCoachScenario(coachCategory);
+      loadCoachScenario(coachCategory, coachDifficulty);
     }
 
     if (activeScreen === '31 Reputación externa' && !bccrData) {
@@ -316,24 +391,33 @@ export default function App() {
     }
   }, [activeScreen]);
 
-  const loadCoachScenario = async (category) => {
+  const loadCoachScenario = async (category, difficulty = coachDifficulty) => {
     setCoachCategory(category);
+    setCoachDifficulty(difficulty);
     setCoachSelectedOption(null);
+    setCoachLoading(true);
+    setCoachError('');
     try {
-      const res = await fetch(`/api/agents/coach/simulation?category=${category}`);
+      const res = await fetch(`/api/agents/coach/simulation?category=${category}&difficulty=${difficulty}`);
       const d = await res.json();
       if (d.success && d.data) setCoachScenario(d.data);
-    } catch {}
+      else setCoachError(d.message || 'No se pudo cargar la simulación.');
+    } catch {
+      setCoachError('Error al conectar con SafeCoach.');
+    } finally {
+      setCoachLoading(false);
+    }
   };
 
-  const handleSendChat = async (e) => {
+  const handleSendChat = async (e, overrideText = null) => {
     if (e) e.preventDefault();
-    const trimmed = chatInput.trim();
-    if (!trimmed) return;
+    const trimmed = (overrideText ?? chatInput).trim();
+    if (!trimmed || chatLoading) return;
 
     const userMsg = { sender: 'user', text: trimmed };
-    setChatMessages(prev => [...prev, userMsg]);
-    setChatInput('');
+    const nextHistory = [...chatMessages, userMsg];
+    setChatMessages(nextHistory);
+    if (!overrideText) setChatInput('');
     setChatLoading(true);
 
     try {
@@ -348,6 +432,11 @@ export default function App() {
           ...prev,
           { sender: 'bot', text: data.data.reply, tips: data.data.guidanceTips || [], provider: data.data.provider }
         ]);
+      } else {
+        setChatMessages(prev => [
+          ...prev,
+          { sender: 'bot', text: data.message || 'No se pudo procesar tu consulta en este momento.', tips: [] }
+        ]);
       }
     } catch {
       setChatMessages(prev => [
@@ -361,7 +450,7 @@ export default function App() {
 
   const handleCreateReport = async (e) => {
     e.preventDefault();
-    setReportMsg('');
+    setReportMsg({ text: '', isError: false });
     const token = localStorage.getItem('safelink_token');
     try {
       const res = await fetch('/api/reports', {
@@ -376,16 +465,17 @@ export default function App() {
       if (data.success && data.data) {
         setReportsList(prev => [data.data, ...prev]);
         setReportForm({ incidentType: 'Falso Comprobante SINPE', suspectEntity: '', scamEvidence: '', lossAmountCrc: '' });
-        setReportMsg('Reporte guardado en MySQL exitosamente.');
+        setReportMsg({ text: data.message || 'Reporte guardado exitosamente.', isError: false });
       } else {
-        setReportMsg(data.message || 'Revise los datos del reporte.');
+        setReportMsg({ text: data.message || 'Revise los datos del reporte.', isError: true });
       }
     } catch {
-      setReportMsg('Error al conectar con el backend.');
+      setReportMsg({ text: 'Error al conectar con el backend.', isError: true });
     }
   };
 
   const handleUpdateReportStatus = async (reportId, newStatus) => {
+    setReportMsg({ text: '', isError: false });
     const token = localStorage.getItem('safelink_token');
     try {
       const res = await fetch(`/api/reports/${reportId}/status`, {
@@ -399,12 +489,12 @@ export default function App() {
       const data = await res.json();
       if (data.success) {
         setReportsList(prev => prev.map(r => (r.id === reportId ? { ...r, status: newStatus } : r)));
-        setReportMsg(`Estado del reporte #${reportId} actualizado a ${newStatus}.`);
+        setReportMsg({ text: `Estado del reporte #${reportId} actualizado a ${newStatus}.`, isError: false });
       } else {
-        setReportMsg(data.message || 'Solo analistas o administradores pueden cambiar estados.');
+        setReportMsg({ text: data.message || 'Solo analistas o administradores pueden cambiar estados.', isError: true });
       }
     } catch {
-      setReportMsg('Error al actualizar estado.');
+      setReportMsg({ text: 'Error al actualizar estado.', isError: true });
     }
   };
 
@@ -574,42 +664,65 @@ export default function App() {
     }
   };
 
-  // Handler Login real con MySQL -> redirige al panel exclusivo del rol autenticado
+  // Handler Login real con MySQL / Modo Demo -> redirige al panel exclusivo del rol autenticado
   const handleLogin = async (e) => {
     e.preventDefault();
+    setAuthLoading(true);
     setAuthMsg({ text: '', isError: false });
-    const res = await login(loginEmail, loginPass);
-    if (res.success) {
-      setAuthMsg({ text: 'Acceso seguro concedido.', isError: false });
-      const targetDashboard = getDashboardForRole(res.user?.role);
-      setTimeout(() => setActiveScreen(targetDashboard), 300);
-    } else {
-      setAuthMsg({ text: res.message || 'Credenciales inválidas', isError: true });
+    try {
+      const res = await login(loginEmail, loginPass);
+      if (res.success) {
+        setAuthMsg({ text: 'Acceso seguro concedido.', isError: false });
+        const targetDashboard = getDashboardForRole(res.user?.role);
+        setTimeout(() => setActiveScreen(targetDashboard), 250);
+      } else {
+        setAuthMsg({ text: res.message || 'Credenciales inválidas', isError: true });
+      }
+    } finally {
+      setAuthLoading(false);
     }
   };
 
-  // Handler Registro real con MySQL (RF-01)
+  // Handler Registro real (RF-01)
   const handleRegister = async (e) => {
     e.preventDefault();
+    setRegMsg({ text: '', isError: false });
     if (!regTerms) {
-      alert('Debe aceptar las políticas de privacidad y términos bajo la Ley 8968.');
+      setRegMsg({ text: 'Debe aceptar las políticas de privacidad y términos bajo la Ley 8968.', isError: true });
       return;
     }
+    if (regPass.length < 8) {
+      setRegMsg({ text: 'La contraseña debe tener al menos 8 caracteres.', isError: true });
+      return;
+    }
+    setRegLoading(true);
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName: regName, email: regEmail, password: regPass })
+        body: JSON.stringify({
+          fullName: regName.trim(),
+          email: regEmail.trim(),
+          password: regPass,
+          phoneNumber: regPhone.trim() || undefined
+        })
       });
       const data = await res.json();
       if (data.success) {
-        alert('Cuenta creada exitosamente en la base de datos.');
+        setRegName('');
+        setRegEmail('');
+        setRegPhone('');
+        setRegPass('');
+        setLoginEmail(data.user?.email || '');
+        setAuthMsg({ text: 'Cuenta creada exitosamente. Ya puede iniciar sesión.', isError: false });
         setActiveScreen('01 Login');
       } else {
-        alert(data.message);
+        setRegMsg({ text: data.message || 'No se pudo completar el registro.', isError: true });
       }
-    } catch (err) {
-      alert('Error al conectar con el servidor.');
+    } catch {
+      setRegMsg({ text: 'Error al conectar con el servidor.', isError: true });
+    } finally {
+      setRegLoading(false);
     }
   };
 
@@ -617,20 +730,17 @@ export default function App() {
   const handleRecover = async (e) => {
     e.preventDefault();
     setRecoverMsg('');
+    setResetMsg({ text: '', isError: false });
     try {
       const res = await fetch('/api/auth/recover-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: recoverEmail })
+        body: JSON.stringify({ email: recoverEmail.trim() })
       });
       const data = await res.json();
-      if (data.success) {
-        setRecoverMsg(data.message);
-        if (data.resetToken) setResetToken(data.resetToken);
-      } else {
-        setRecoverMsg(data.message);
-      }
-    } catch (err) {
+      setRecoverMsg(data.message || 'Solicitud procesada.');
+      if (data.resetToken) setResetToken(data.resetToken);
+    } catch {
       setRecoverMsg('Error al solicitar recuperación.');
     }
   };
@@ -638,6 +748,11 @@ export default function App() {
   // Handler Restablecer Contraseña (RF-03)
   const handleResetPassword = async (e) => {
     e.preventDefault();
+    setResetMsg({ text: '', isError: false });
+    if (newPassword.length < 8) {
+      setResetMsg({ text: 'La nueva contraseña debe tener al menos 8 caracteres.', isError: true });
+      return;
+    }
     try {
       const res = await fetch('/api/auth/reset-password', {
         method: 'POST',
@@ -645,19 +760,25 @@ export default function App() {
         body: JSON.stringify({ resetToken, newPassword })
       });
       const data = await res.json();
-      alert(data.message);
       if (data.success) {
+        setResetToken('');
+        setNewPassword('');
+        setRecoverEmail('');
+        setRecoverMsg('');
+        setAuthMsg({ text: data.message || 'Contraseña actualizada. Inicie sesión con su nueva clave.', isError: false });
         setActiveScreen('01 Login');
+      } else {
+        setResetMsg({ text: data.message || 'Token inválido o expirado.', isError: true });
       }
-    } catch (err) {
-      alert('Error al restablecer la contraseña.');
+    } catch {
+      setResetMsg({ text: 'Error al restablecer la contraseña.', isError: true });
     }
   };
 
-  // Handler Actualizar Perfil (RF-19)
+  // Handler Actualizar Perfil (RF-19) - Sincroniza AuthContext y localStorage
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
-    setProfileMsg('');
+    setProfileMsg({ text: '', isError: false });
     try {
       const token = localStorage.getItem('safelink_token');
       const res = await fetch('/api/auth/profile', {
@@ -666,37 +787,43 @@ export default function App() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ fullName: profileName })
+        body: JSON.stringify({ fullName: profileName.trim(), phoneNumber: profilePhone.trim() || null })
       });
       const data = await res.json();
       if (data.success) {
-        setProfileMsg('Perfil actualizado correctamente en la base de datos.');
+        updateUser({ fullName: data.user?.fullName || profileName.trim(), phoneNumber: data.user?.phoneNumber ?? profilePhone.trim() });
+        setProfileMsg({ text: 'Perfil actualizado correctamente en la sesión y base de datos.', isError: false });
       } else {
-        setProfileMsg(data.message || 'Error al actualizar');
+        setProfileMsg({ text: data.message || 'Error al actualizar el perfil.', isError: true });
       }
-    } catch (err) {
-      setProfileMsg('Error al conectar con la base de datos.');
+    } catch {
+      setProfileMsg({ text: 'Error al conectar con el servidor.', isError: true });
     }
   };
 
-  // Ejecución real de agente (RF-06 a RF-13) incluyendo VisionGuard con FormData
+  // Ejecución real de agente (RF-06 a RF-13) incluyendo MailGuard extra, OfferGuard extra y VisionGuard FormData
   const handleRunAgent = async (codeName) => {
-    setAgentLoading(true);
+    setAgentError('');
     setAgentResult(null);
     const token = localStorage.getItem('safelink_token');
 
+    if (codeName.includes('vision')) {
+      if (!receiptFile && !receiptImageUrl.trim() && !agentInput.trim()) {
+        setAgentError('Adjunte una imagen del comprobante SINPE, pegue su URL o escriba el texto visible.');
+        return;
+      }
+    } else if (!agentInput.trim() && !(codeName.includes('mail') && (mailFrom.trim() || mailSubject.trim() || mailHeaders.trim()))) {
+      setAgentError('Ingrese el contenido o texto sospechoso antes de iniciar el análisis.');
+      return;
+    }
+
+    setAgentLoading(true);
     try {
       if (codeName.includes('vision')) {
         const formData = new FormData();
-        if (receiptFile) {
-          formData.append('receipt', receiptFile);
-        }
-        if (receiptImageUrl.trim()) {
-          formData.append('imageUrl', receiptImageUrl.trim());
-        }
-        if (agentInput.trim()) {
-          formData.append('simulatedText', agentInput.trim());
-        }
+        if (receiptFile) formData.append('receipt', receiptFile);
+        if (receiptImageUrl.trim()) formData.append('imageUrl', receiptImageUrl.trim());
+        if (agentInput.trim()) formData.append('simulatedText', agentInput.trim());
 
         const res = await fetch('/api/analysis/scan-receipt', {
           method: 'POST',
@@ -704,14 +831,26 @@ export default function App() {
           body: formData
         });
         const data = await res.json();
-        if (data.success) {
+        if (data.success && data.data) {
           setAgentResult(data.data);
+        } else {
+          setAgentError(data.message || 'No se pudo procesar el comprobante SINPE.');
         }
       } else {
         let type = 'TEXT_MESSAGE';
         if (codeName.includes('mail')) type = 'EMAIL';
         else if (codeName.includes('link')) type = 'URL';
         else if (codeName.includes('offer')) type = 'JOB_OFFER';
+
+        const extra = {};
+        if (type === 'EMAIL') {
+          if (mailFrom.trim()) extra.from = mailFrom.trim();
+          if (mailSubject.trim()) extra.subject = mailSubject.trim();
+          if (mailHeaders.trim()) extra.headers = mailHeaders.trim();
+        }
+        if (type === 'JOB_OFFER' && offerCompany.trim()) {
+          extra.companyName = offerCompany.trim();
+        }
 
         const res = await fetch('/api/analysis/scan', {
           method: 'POST',
@@ -721,24 +860,183 @@ export default function App() {
           },
           body: JSON.stringify({
             type,
-            content: agentInput || 'Ejemplo de verificación preventiva para Costa Rica',
-            channel: 'WEB'
+            content: agentInput.trim() || `${mailSubject.trim()} ${mailFrom.trim()}`.trim(),
+            channel: 'WEB',
+            extra: Object.keys(extra).length > 0 ? extra : undefined
           })
         });
         const data = await res.json();
-        if (data.success) {
+        if (data.success && data.data) {
           setAgentResult(data.data);
+        } else {
+          setAgentError(data.message || data.errors?.[0]?.message || 'No se pudo completar el análisis.');
         }
       }
-    } catch (e) {
-      setAgentResult({
-        verdict: 'POSIBLE_RIESGO',
-        riskScore: 78,
-        summary: 'No se pudo contactar al backend. Verifique que el servidor Express esté ejecutándose en el puerto 5000.',
-        indicators: ['Sin conexión con el servidor de análisis']
-      });
+    } catch {
+      setAgentError('No se pudo contactar al backend. Verifique que el servidor Express esté ejecutándose en el puerto 5000.');
     } finally {
       setAgentLoading(false);
+    }
+  };
+
+  const handleDeleteHistory = async (recordId) => {
+    const token = localStorage.getItem('safelink_token');
+    setHistoryActionMsg({ text: '', isError: false });
+    if (!token) {
+      setHistoryActionMsg({ text: 'Inicie sesión para eliminar un registro.', isError: true });
+      return;
+    }
+    try {
+      const res = await fetch(`/api/analysis/history/${recordId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setHistoryList(prev => prev.filter(item => item.id !== recordId));
+        setHistoryActionMsg({ text: 'Registro eliminado del historial.', isError: false });
+      } else {
+        setHistoryActionMsg({ text: data.message || 'No se pudo eliminar el registro.', isError: true });
+      }
+    } catch {
+      setHistoryActionMsg({ text: 'Error al conectar con el servicio del historial.', isError: true });
+    }
+  };
+
+  const handleCompleteLesson = async (lessonId, isCorrect) => {
+    const token = localStorage.getItem('safelink_token');
+    if (!token) {
+      setAcademyActionMsg({ text: 'Inicie sesión para guardar su progreso.', isError: true });
+      return;
+    }
+    try {
+      // Sin quiz en la interfaz no hay puntaje real: solo se envía score cuando existe una evaluación
+      const payload = isCorrect === undefined ? {} : { score: isCorrect ? 100 : 60 };
+      const res = await fetch(`/api/academy/lessons/${lessonId}/complete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCompletedLessonIds(prev => (prev.includes(lessonId) ? prev : [...prev, lessonId]));
+        setAcademyActionMsg({ text: 'Progreso de la lección guardado.', isError: false });
+      } else {
+        setAcademyActionMsg({ text: data.message || 'No se pudo guardar el progreso.', isError: true });
+      }
+    } catch {
+      setAcademyActionMsg({ text: 'Error al conectar con la Academia.', isError: true });
+    }
+  };
+
+  const handleCreateAlert = async (e) => {
+    e.preventDefault();
+    setAlertMsg({ text: '', isError: false });
+    const token = localStorage.getItem('safelink_token');
+    try {
+      const res = await fetch('/api/agents/threat-intel/alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(alertForm)
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAlertMsg({ text: 'Alerta comunitaria publicada.', isError: false });
+        setAlertForm({ title: '', category: 'PHISHING_BANCARIO', severity: 'MODERADA', description: '', recommendedAction: '' });
+        const fresh = await fetch('/api/agents/threat-intel/overview').then(r => r.json());
+        if (fresh.success && fresh.data) setThreatOverview(fresh.data);
+      } else {
+        setAlertMsg({ text: data.message || 'Error al publicar alerta.', isError: true });
+      }
+    } catch {
+      setAlertMsg({ text: 'Error al conectar con el backend.', isError: true });
+    }
+  };
+
+  const handleCreatePolicy = async (e) => {
+    e.preventDefault();
+    setPolicyMsg({ text: '', isError: false });
+    const token = localStorage.getItem('safelink_token');
+    try {
+      const res = await fetch('/api/governance/policies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(policyForm)
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPolicyMsg({ text: data.message || 'Política creada.', isError: false });
+        setPolicyForm({ version: '', title: '', content: '' });
+        const fresh = await fetch('/api/governance/policies').then(r => r.json());
+        if (fresh.success && fresh.data) setGovPolicies(fresh.data);
+      } else {
+        setPolicyMsg({ text: data.message || 'No se pudo crear la política.', isError: true });
+      }
+    } catch {
+      setPolicyMsg({ text: 'Error al conectar con el backend.', isError: true });
+    }
+  };
+
+  const handlePublishPolicy = async (policyId) => {
+    const token = localStorage.getItem('safelink_token');
+    try {
+      const res = await fetch(`/api/governance/policies/${policyId}/publish`, {
+        method: 'PATCH',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setGovPolicies(prev => prev.map(p => (p.id === policyId ? { ...p, status: 'PUBLICADA' } : p)));
+        setPolicyMsg({ text: data.message || 'Política publicada.', isError: false });
+      } else {
+        setPolicyMsg({ text: data.message || 'No se pudo publicar la política.', isError: true });
+      }
+    } catch {
+      setPolicyMsg({ text: 'Error al conectar con el servicio de gobernanza.', isError: true });
+    }
+  };
+
+  const handleCreateRagDoc = async (e) => {
+    e.preventDefault();
+    setRagMsg({ text: '', isError: false });
+    const token = localStorage.getItem('safelink_token');
+    try {
+      const res = await fetch('/api/governance/rag-documents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(ragForm)
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        setRagDocs(prev => [data.data, ...prev]);
+        setRagForm({ title: '', category: 'MODUS_OPERANDI', content: '' });
+        setRagMsg({ text: 'Documento RAG guardado correctamente.', isError: false });
+      } else {
+        setRagMsg({ text: data.message || 'No se pudo guardar el documento RAG.', isError: true });
+      }
+    } catch {
+      setRagMsg({ text: 'Error al conectar con el backend.', isError: true });
+    }
+  };
+
+  const handleToggleUserActive = async (targetUser) => {
+    setAdminActionMsg({ text: '', isError: false });
+    const token = localStorage.getItem('safelink_token');
+    try {
+      const res = await fetch(`/api/governance/users/${targetUser.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ isActive: !targetUser.isActive })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAdminUsers(prev => prev.map(u => (u.id === targetUser.id ? { ...u, isActive: !u.isActive } : u)));
+        setAdminActionMsg({ text: data.message || `Usuario ${targetUser.isActive ? 'desactivado' : 'activado'}.`, isError: false });
+      } else {
+        setAdminActionMsg({ text: data.message || 'No se pudo actualizar el usuario.', isError: true });
+      }
+    } catch {
+      setAdminActionMsg({ text: 'Error al conectar con el servicio de administración.', isError: true });
     }
   };
 
@@ -946,18 +1244,22 @@ export default function App() {
                   </div>
 
                   <nav className="space-y-1">
-                    {menuItems.map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => navigateTo(item.id)}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium ${
-                          activeScreen === item.id ? 'bg-bg-elevated text-lavender font-bold border border-primary/30' : 'text-text-muted hover:text-text-main'
-                        }`}
-                      >
-                        <item.icon className="w-4 h-4 shrink-0" />
-                        <span>{item.label}</span>
-                      </button>
-                    ))}
+                    {menuItems.map((item) => {
+                      const isAgentGroup = item.id === '23 MailGuard' && agentTabs.some(t => t.id === activeScreen);
+                      const isActive = activeScreen === item.id || isAgentGroup;
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => navigateTo(item.id)}
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium ${
+                            isActive ? 'bg-bg-elevated text-lavender font-bold border border-primary/30' : 'text-text-muted hover:text-text-main'
+                          }`}
+                        >
+                          <item.icon className="w-4 h-4 shrink-0" />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
                   </nav>
 
                   {roleMenuItems.length > 0 && (
@@ -1071,41 +1373,49 @@ export default function App() {
 
                     <button
                       type="submit"
-                      className="w-full py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition shadow-md"
+                      disabled={authLoading}
+                      className="w-full py-2.5 rounded-xl bg-primary hover:opacity-90 disabled:opacity-60 text-xs font-bold text-white transition shadow-md"
                     >
-                      Iniciar sesión
+                      {authLoading ? 'Verificando credenciales...' : 'Iniciar sesión'}
                     </button>
 
                     <div className="flex justify-between pt-2 text-[11px] text-text-muted font-mono">
-                      <button type="button" onClick={() => setActiveScreen('03 Recuperación')} className="hover:text-lavender">
+                      <button type="button" onClick={() => navigateTo('03 Recuperación')} className="hover:text-lavender">
                         ¿Olvidaste tu clave?
                       </button>
-                      <button type="button" onClick={() => setActiveScreen('02 Registro')} className="hover:text-lavender">
+                      <button type="button" onClick={() => navigateTo('02 Registro')} className="hover:text-lavender">
                         Crear cuenta
                       </button>
                     </div>
 
-                    {/* Accesos rápidos de prueba por rol */}
+                    {/* Accesos rápidos de prueba por rol (4 roles completos) */}
                     <div className="pt-3 border-t border-border-card space-y-2">
                       <span className="block text-[10px] font-mono text-text-muted text-center">Cuentas de prueba por rol:</span>
-                      <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono text-[10px]">
                         <button
                           type="button"
-                          onClick={() => { setLoginEmail('admin@safelink.cr'); setLoginPass('SafeLink2026!'); }}
+                          onClick={() => { setLoginEmail('admin@safelink.cr'); setLoginPass('SafeLink2026!'); setAuthMsg({ text: '', isError: false }); }}
                           className="py-1.5 px-2 rounded-lg bg-bg-input border border-border-card hover:border-primary text-lavender transition"
                         >
                           Admin
                         </button>
                         <button
                           type="button"
-                          onClick={() => { setLoginEmail('analyst@safelink.cr'); setLoginPass('SafeLink2026!'); }}
+                          onClick={() => { setLoginEmail('analyst@safelink.cr'); setLoginPass('SafeLink2026!'); setAuthMsg({ text: '', isError: false }); }}
                           className="py-1.5 px-2 rounded-lg bg-bg-input border border-border-card hover:border-primary text-lavender transition"
                         >
                           Analista
                         </button>
                         <button
                           type="button"
-                          onClick={() => { setLoginEmail('mariana@safelink.cr'); setLoginPass('SafeLink2026!'); }}
+                          onClick={() => { setLoginEmail('auditor@safelink.cr'); setLoginPass('SafeLink2026!'); setAuthMsg({ text: '', isError: false }); }}
+                          className="py-1.5 px-2 rounded-lg bg-bg-input border border-border-card hover:border-primary text-lavender transition"
+                        >
+                          Auditor
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setLoginEmail('mariana@safelink.cr'); setLoginPass('SafeLink2026!'); setAuthMsg({ text: '', isError: false }); }}
                           className="py-1.5 px-2 rounded-lg bg-bg-input border border-border-card hover:border-primary text-lavender transition"
                         >
                           Usuario
@@ -1125,12 +1435,21 @@ export default function App() {
                     <p className="text-xs text-text-muted">Protege tu identidad digital</p>
                   </div>
 
+                  {regMsg.text && (
+                    <div className={`p-3 rounded-xl text-xs font-mono border ${
+                      regMsg.isError ? 'bg-alert/10 border-alert/30 text-alert' : 'bg-safe/10 border-safe/30 text-safe'
+                    }`}>
+                      {regMsg.text}
+                    </div>
+                  )}
+
                   <form onSubmit={handleRegister} className="bg-bg-card border border-border-card rounded-2xl p-6 space-y-4 shadow-lg">
                     <div>
-                      <label className="block text-xs font-mono text-text-muted mb-1">Nombre</label>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Nombre completo</label>
                       <input
                         type="text"
                         required
+                        minLength={3}
                         value={regName}
                         onChange={(e) => setRegName(e.target.value)}
                         placeholder="Tu nombre completo"
@@ -1149,10 +1468,21 @@ export default function App() {
                       />
                     </div>
                     <div>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Teléfono (opcional)</label>
+                      <input
+                        type="tel"
+                        value={regPhone}
+                        onChange={(e) => setRegPhone(e.target.value)}
+                        placeholder="+506 8888-0000"
+                        className="w-full bg-bg-input border border-border-card rounded-xl px-4 py-2.5 text-xs text-text-main focus:outline-none focus:border-primary"
+                      />
+                    </div>
+                    <div>
                       <label className="block text-xs font-mono text-text-muted mb-1">Contraseña</label>
                       <input
                         type="password"
                         required
+                        minLength={8}
                         value={regPass}
                         onChange={(e) => setRegPass(e.target.value)}
                         placeholder="Al menos 8 caracteres"
@@ -1173,13 +1503,14 @@ export default function App() {
 
                     <button
                       type="submit"
-                      className="w-full py-2.5 rounded-xl bg-primary hover:opacity-90 text-xs font-bold text-white transition"
+                      disabled={regLoading}
+                      className="w-full py-2.5 rounded-xl bg-primary hover:opacity-90 disabled:opacity-60 text-xs font-bold text-white transition"
                     >
-                      Crear cuenta
+                      {regLoading ? 'Creando cuenta...' : 'Crear cuenta'}
                     </button>
 
                     <div className="text-center pt-2 text-[11px] text-text-muted font-mono">
-                      <button type="button" onClick={() => setActiveScreen('01 Login')} className="hover:text-lavender">
+                      <button type="button" onClick={() => navigateTo('01 Login')} className="hover:text-lavender">
                         Volver al acceso / Iniciar sesión
                       </button>
                     </div>
@@ -1199,6 +1530,14 @@ export default function App() {
                   {recoverMsg && (
                     <div className="p-3 rounded-xl bg-bg-elevated border border-primary/30 text-xs text-lavender font-mono">
                       {recoverMsg}
+                    </div>
+                  )}
+
+                  {resetMsg.text && (
+                    <div className={`p-3 rounded-xl text-xs font-mono border ${
+                      resetMsg.isError ? 'bg-alert/10 border-alert/30 text-alert' : 'bg-safe/10 border-safe/30 text-safe'
+                    }`}>
+                      {resetMsg.text}
                     </div>
                   )}
 
@@ -1232,6 +1571,7 @@ export default function App() {
                         <input
                           type="password"
                           required
+                          minLength={8}
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                           placeholder="Mínimo 8 caracteres"
@@ -1248,7 +1588,7 @@ export default function App() {
                   )}
 
                   <div className="text-center pt-2 text-[11px] text-text-muted font-mono">
-                    <button onClick={() => setActiveScreen('01 Login')} className="hover:text-lavender">
+                    <button onClick={() => navigateTo('01 Login')} className="hover:text-lavender">
                       Volver al acceso / Iniciar sesión
                     </button>
                   </div>
@@ -1370,10 +1710,11 @@ export default function App() {
                     ].map((item) => {
                       const Icon = item.icon;
                       return (
-                        <div
+                        <button
                           key={item.name}
-                          onClick={() => setActiveScreen(item.target)}
-                          className="p-5 rounded-2xl bg-bg-card border border-border-card hover:border-primary transition cursor-pointer flex items-center justify-between group shadow-sm"
+                          type="button"
+                          onClick={() => navigateTo(item.target)}
+                          className="w-full text-left p-5 rounded-2xl bg-bg-card border border-border-card hover:border-primary transition flex items-center justify-between group shadow-sm"
                         >
                           <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-xl bg-bg-elevated flex items-center justify-center text-lavender">
@@ -1384,7 +1725,7 @@ export default function App() {
                           <span className="text-xs font-mono text-lavender group-hover:translate-x-1 transition-transform flex items-center gap-1 font-semibold">
                             Iniciar análisis →
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -1429,6 +1770,11 @@ export default function App() {
                       <span>Registros en MySQL</span>
                       <span>Veredicto / Acción</span>
                     </div>
+                    {historyActionMsg.text && (
+                      <p role="status" className={`px-4 py-2 text-xs font-mono ${historyActionMsg.isError ? 'text-alert' : 'text-safe'}`}>
+                        {historyActionMsg.text}
+                      </p>
+                    )}
                     <div className="divide-y divide-border-card text-xs font-mono">
                       {(() => {
                         const filtered = historyList.filter((r) => {
@@ -1473,6 +1819,9 @@ export default function App() {
                                 className="text-lavender hover:underline flex items-center gap-1 font-semibold"
                               >
                                 Revisar →
+                              </button>
+                              <button type="button" onClick={() => handleDeleteHistory(r.id)} className="text-alert hover:underline font-semibold">
+                                Eliminar
                               </button>
                             </div>
                           </div>
@@ -1519,6 +1868,25 @@ export default function App() {
                       </div>
                     )}
                   </div>
+
+                  {['ROLE_ADMIN', 'ROLE_SECURITY_ANALYST'].includes(user?.role) && (
+                    <form onSubmit={handleCreateAlert} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-3">
+                      <h3 className="text-xs font-mono font-bold text-lavender uppercase">Publicar alerta comunitaria</h3>
+                      <input required minLength={4} value={alertForm.title} onChange={(e) => setAlertForm({ ...alertForm, title: e.target.value })} placeholder="Título de la alerta" className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs text-text-main" />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <select value={alertForm.category} onChange={(e) => setAlertForm({ ...alertForm, category: e.target.value })} className="bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs text-text-main">
+                          <option value="PHISHING_BANCARIO">Phishing bancario</option><option value="SINPE_MOVIL">SINPE Móvil</option><option value="ESTAFA_HACIENDA">Estafa Hacienda</option><option value="LLAMADA_CARCELARIA">Llamada carcelaria</option>
+                        </select>
+                        <select value={alertForm.severity} onChange={(e) => setAlertForm({ ...alertForm, severity: e.target.value })} className="bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs text-text-main">
+                          <option value="BAJA">Baja</option><option value="MODERADA">Moderada</option><option value="ALTA">Alta</option><option value="CRITICA">Crítica</option>
+                        </select>
+                      </div>
+                      <textarea required minLength={10} rows={3} value={alertForm.description} onChange={(e) => setAlertForm({ ...alertForm, description: e.target.value })} placeholder="Descripción y señales observadas" className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs text-text-main" />
+                      <input required minLength={4} value={alertForm.recommendedAction} onChange={(e) => setAlertForm({ ...alertForm, recommendedAction: e.target.value })} placeholder="Acción preventiva recomendada" className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs text-text-main" />
+                      {alertMsg.text && <p role="status" className={`text-xs font-mono ${alertMsg.isError ? 'text-alert' : 'text-safe'}`}>{alertMsg.text}</p>}
+                      <button type="submit" className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold">Publicar alerta</button>
+                    </form>
+                  )}
 
                   {/* IoCs Activos */}
                   <div className="bg-bg-card border border-border-card rounded-2xl overflow-hidden shadow-sm">
@@ -1663,9 +2031,9 @@ export default function App() {
                     )}
                   </div>
 
-                  {reportMsg && (
-                    <div className="p-3 rounded-xl bg-safe/10 border border-safe/30 text-safe text-xs font-mono">
-                      {reportMsg}
+                  {reportMsg.text && (
+                    <div role="status" className={`p-3 rounded-xl text-xs font-mono border ${reportMsg.isError ? 'bg-alert/10 border-alert/30 text-alert' : 'bg-safe/10 border-safe/30 text-safe'}`}>
+                      {reportMsg.text}
                     </div>
                   )}
 
@@ -1803,6 +2171,7 @@ export default function App() {
                       <div className="p-5 text-xs font-mono text-alert">{adminError}</div>
                     ) : (
                       <div className="divide-y divide-border-card text-xs font-mono">
+                        {adminActionMsg.text && <p role="status" className={`p-3 ${adminActionMsg.isError ? 'text-alert' : 'text-safe'}`}>{adminActionMsg.text}</p>}
                         {adminUsers.map((u) => (
                           <div key={u.id} className="p-4 flex items-center justify-between gap-3">
                             <div>
@@ -1814,6 +2183,12 @@ export default function App() {
                               <span className={`text-[10px] font-bold ${u.isActive ? 'text-safe' : 'text-alert'}`}>
                                 {u.isActive ? 'ACTIVO' : 'INACTIVO'}
                               </span>
+                              <button
+                                onClick={() => handleToggleUserActive(u)}
+                                className="px-2 py-0.5 rounded border border-border-card text-[10px] font-bold text-text-muted hover:text-text-main hover:border-primary/50 transition"
+                              >
+                                {u.isActive ? 'Desactivar' : 'Activar'}
+                              </button>
                             </div>
                           </div>
                         ))}
@@ -1830,6 +2205,44 @@ export default function App() {
                     <h1 className="text-2xl font-bold text-text-main">Base de conocimiento RAG (Costa Rica)</h1>
                     <p className="text-xs text-text-muted">Documentos de referencia normativa y modus operandi cargados desde MySQL</p>
                   </div>
+
+                  <form onSubmit={handleCreateRagDoc} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-3 shadow-sm">
+                    <p className="text-xs font-mono text-lavender font-bold">NUEVO DOCUMENTO RAG</p>
+                    <input
+                      type="text"
+                      required
+                      minLength={4}
+                      value={ragForm.title}
+                      onChange={(e) => setRagForm({ ...ragForm, title: e.target.value })}
+                      placeholder="Título del documento"
+                      className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-primary"
+                    />
+                    <select
+                      value={ragForm.category}
+                      onChange={(e) => setRagForm({ ...ragForm, category: e.target.value })}
+                      className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs font-mono text-text-main"
+                    >
+                      <option value="MODUS_OPERANDI">Modus operandi</option>
+                      <option value="NORMATIVA_CR">Normativa CR</option>
+                      <option value="TELEFONOS_OFICIALES">Teléfonos oficiales</option>
+                      <option value="BANCA_SEGURA">Banca segura</option>
+                    </select>
+                    <textarea
+                      required
+                      minLength={10}
+                      rows={3}
+                      value={ragForm.content}
+                      onChange={(e) => setRagForm({ ...ragForm, content: e.target.value })}
+                      placeholder="Contenido"
+                      className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-primary"
+                    />
+                    {ragMsg.text && (
+                      <p className={`text-xs font-mono ${ragMsg.isError ? 'text-alert' : 'text-safe'}`}>{ragMsg.text}</p>
+                    )}
+                    <button type="submit" className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-mono font-bold hover:opacity-90 transition">
+                      Guardar documento
+                    </button>
+                  </form>
                   <div className="space-y-4">
                     {ragDocs.map((doc) => (
                       <div key={doc.id} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-2 shadow-sm">
@@ -1854,13 +2267,64 @@ export default function App() {
                     <p className="text-xs text-text-muted">Políticas éticas publicadas y registros inmutables de seguridad (MySQL)</p>
                   </div>
 
+                  {user?.role === 'ROLE_ADMIN' && (
+                    <form onSubmit={handleCreatePolicy} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-3 shadow-sm">
+                      <p className="text-xs font-mono text-lavender font-bold">NUEVA POLÍTICA (BORRADOR)</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input
+                          type="text"
+                          required
+                          minLength={2}
+                          value={policyForm.version}
+                          onChange={(e) => setPolicyForm({ ...policyForm, version: e.target.value })}
+                          placeholder="Versión (ej: v1.1)"
+                          className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-primary"
+                        />
+                        <input
+                          type="text"
+                          required
+                          minLength={4}
+                          value={policyForm.title}
+                          onChange={(e) => setPolicyForm({ ...policyForm, title: e.target.value })}
+                          placeholder="Título"
+                          className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-primary"
+                        />
+                      </div>
+                      <textarea
+                        required
+                        minLength={10}
+                        rows={3}
+                        value={policyForm.content}
+                        onChange={(e) => setPolicyForm({ ...policyForm, content: e.target.value })}
+                        placeholder="Contenido de la política"
+                        className="w-full bg-bg-input border border-border-card rounded-xl px-3 py-2 text-xs font-mono text-text-main focus:outline-none focus:border-primary"
+                      />
+                      {policyMsg.text && (
+                        <p className={`text-xs font-mono ${policyMsg.isError ? 'text-alert' : 'text-safe'}`}>{policyMsg.text}</p>
+                      )}
+                      <button type="submit" className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-mono font-bold hover:opacity-90 transition">
+                        Crear política
+                      </button>
+                    </form>
+                  )}
+
                   {/* Políticas Éticas */}
                   <div className="space-y-3">
                     {govPolicies.map((pol) => (
                       <div key={pol.id} className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-2 shadow-sm">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <h3 className="text-sm font-bold text-text-main">{pol.title} ({pol.version})</h3>
-                          <span className="px-2 py-0.5 rounded bg-safe/20 text-safe font-mono text-[10px] font-bold">{pol.status}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${pol.status === 'PUBLICADA' ? 'bg-safe/20 text-safe' : 'bg-bg-elevated text-text-muted'}`}>{pol.status}</span>
+                            {user?.role === 'ROLE_ADMIN' && pol.status !== 'PUBLICADA' && (
+                              <button
+                                onClick={() => handlePublishPolicy(pol.id)}
+                                className="px-2 py-0.5 rounded border border-primary/50 text-[10px] font-mono font-bold text-primary hover:bg-primary/10 transition"
+                              >
+                                Publicar
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <p className="text-xs text-text-muted">{pol.content}</p>
                       </div>
@@ -2109,6 +2573,9 @@ export default function App() {
                               <div key={les.id} className="p-2.5 rounded-xl bg-bg-input border border-border-card text-[11px] space-y-1">
                                 <p className="font-bold text-text-main">{les.title} ({les.durationMinutes} min)</p>
                                 {les.crCaseStudy && <p className="text-text-muted">{les.crCaseStudy}</p>}
+                                <button type="button" disabled={completedLessonIds.includes(les.id)} onClick={() => handleCompleteLesson(les.id)} className="mt-1 px-2 py-1 rounded border border-primary/40 text-primary disabled:text-safe disabled:border-safe/40">
+                                  {completedLessonIds.includes(les.id) ? 'Lección completada' : 'Marcar como completada'}
+                                </button>
                               </div>
                             ))}
                           </div>
@@ -2130,6 +2597,7 @@ export default function App() {
                         Cargando módulos educativos desde MySQL...
                       </div>
                     )}
+                    {academyActionMsg.text && <p role="status" className={`col-span-full text-xs font-mono ${academyActionMsg.isError ? 'text-alert' : 'text-safe'}`}>{academyActionMsg.text}</p>}
                   </div>
                 </div>
               )}
@@ -2142,9 +2610,9 @@ export default function App() {
                     <p className="text-xs text-text-muted">Gestión de usuario y preferencias de privacidad (Ley 8968)</p>
                   </div>
 
-                  {profileMsg && (
-                    <div className="p-3 rounded-xl bg-safe/10 border border-safe/30 text-safe text-xs font-mono">
-                      {profileMsg}
+                  {profileMsg.text && (
+                    <div role="status" className={`p-3 rounded-xl text-xs font-mono border ${profileMsg.isError ? 'bg-alert/10 border-alert/30 text-alert' : 'bg-safe/10 border-safe/30 text-safe'}`}>
+                      {profileMsg.text}
                     </div>
                   )}
 
@@ -2236,23 +2704,48 @@ export default function App() {
                         <button
                           onClick={async () => {
                             const token = localStorage.getItem('safelink_token');
-                            await fetch('/api/auth/request-data-deletion', {
-                              method: 'POST',
-                              headers: { 'Authorization': `Bearer ${token}` }
-                            });
-                            setActiveScreen('21 Estado de baja');
+                            try {
+                              const res = await fetch('/api/auth/request-data-deletion', {
+                                method: 'POST',
+                                headers: { 'Authorization': `Bearer ${token}` }
+                              });
+                              const data = await res.json().catch(() => ({}));
+                              if (res.ok && data.success) {
+                                const result = { ok: true, message: data.message || 'Solicitud procesada.' };
+                                setDeletionResult(result);
+                                localStorage.setItem('safelink_deletion_result', JSON.stringify(result));
+                                setActiveScreen('21 Estado de baja');
+                              } else {
+                                const result = { ok: false, message: data.message || 'No se pudo registrar la solicitud de baja.' };
+                                setDeletionResult(result);
+                                localStorage.setItem('safelink_deletion_result', JSON.stringify(result));
+                              }
+                            } catch {
+                              const result = { ok: false, message: 'Error al conectar con el backend. Intente de nuevo.' };
+                              setDeletionResult(result);
+                              localStorage.setItem('safelink_deletion_result', JSON.stringify(result));
+                            }
                           }}
                           className="w-full py-2.5 rounded-xl bg-alert/20 border border-alert/40 text-alert font-mono font-bold hover:bg-alert/30 transition"
                         >
                           Confirmar Solicitud de Baja
                         </button>
+                        {deletionResult.ok === false && (
+                          <p className="mt-3 text-xs font-mono text-alert">{deletionResult.message}</p>
+                        )}
                       </div>
                     )}
 
                     {activeScreen === '21 Estado de baja' && (
-                      <div className="p-4 rounded-xl bg-safe/10 border border-safe/30 text-safe font-mono font-bold">
-                        ✓ Su solicitud de baja ha sido procesada con éxito en la base de datos bajo la Ley 8968.
-                      </div>
+                      deletionResult.ok === true ? (
+                        <div className="p-4 rounded-xl bg-safe/10 border border-safe/30 text-safe font-mono font-bold">
+                          ✓ {deletionResult.message || 'Solicitud de baja procesada según la Ley 8968.'}
+                        </div>
+                      ) : (
+                        <div className="p-4 rounded-xl bg-alert/10 border border-alert/30 text-alert font-mono font-bold">
+                          No hay una solicitud de baja confirmada en esta sesión. {deletionResult.message}
+                        </div>
+                      )
                     )}
                   </div>
                 </div>

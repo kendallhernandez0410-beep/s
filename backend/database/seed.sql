@@ -10,15 +10,16 @@ INSERT INTO roles (id, name, description) VALUES
 (1, 'ROLE_ADMIN', 'Administrador del sistema y gobernanza de IA'),
 (2, 'ROLE_SECURITY_ANALYST', 'Analista de ciberseguridad y revisión de amenazas'),
 (3, 'ROLE_USER', 'Usuario final autenticado'),
-(4, 'ROLE_COMMUNITY', 'Usuario invitado o comunitario');
+(4, 'ROLE_COMMUNITY', 'Usuario invitado o comunitario'),
+(5, 'ROLE_AUDITOR', 'Auditor de cumplimiento Ley 8968 y bitácoras');
 
 -- 2. Usuarios Demo (Contraseña común para demo: 'SafeLink2026!')
--- Hash bcrypt factor 12: $2a$12$e8YkZ88E.eP71zWzM1c2iOXk5lqgYvK2gB4Zg4mO5YhZgZJ7u9R2S (o generado)
--- Generamos el hash exacto estándar de bcrypt para 'SafeLink2026!'
+-- Hash bcrypt factor 12 verificado para 'SafeLink2026!'
 INSERT INTO users (id, role_id, full_name, email, password_hash, phone_number, is_active) VALUES
-(1, 1, 'Carlos Solano (Admin)', 'admin@safelink.cr', '$2b$12$GMhPpF6xERODvMvJPkoHG..us2OfBUXpgw5T0iFDBduUiX/8aC1QK', '+506 8888-0001', 1),
-(2, 2, 'Elena Mora (Analista)', 'analyst@safelink.cr', '$2b$12$GMhPpF6xERODvMvJPkoHG..us2OfBUXpgw5T0iFDBduUiX/8aC1QK', '+506 8888-0002', 1),
-(3, 3, 'Mariana Rojas (Ciudadana)', 'mariana@safelink.cr', '$2b$12$GMhPpF6xERODvMvJPkoHG..us2OfBUXpgw5T0iFDBduUiX/8aC1QK', '+506 8888-0003', 1);
+(1, 1, 'Carlos Solano (Admin)', 'admin@safelink.cr', '$2b$12$9LoneNoeTW0NOAtTtcB7iu9hiFhoNMOgLbK1xe/G4x1gXU9F5RpZC', '+506 8888-0001', 1),
+(2, 2, 'Elena Mora (Analista)', 'analyst@safelink.cr', '$2b$12$9LoneNoeTW0NOAtTtcB7iu9hiFhoNMOgLbK1xe/G4x1gXU9F5RpZC', '+506 8888-0002', 1),
+(3, 3, 'Mariana Rojas (Ciudadana)', 'mariana@safelink.cr', '$2b$12$9LoneNoeTW0NOAtTtcB7iu9hiFhoNMOgLbK1xe/G4x1gXU9F5RpZC', '+506 8888-0003', 1),
+(4, 5, 'Sofía Vargas (Auditora)', 'auditor@safelink.cr', '$2b$12$9LoneNoeTW0NOAtTtcB7iu9hiFhoNMOgLbK1xe/G4x1gXU9F5RpZC', '+506 8888-0004', 1);
 
 -- 3. Catálogo de 8 Agentes Especializados
 INSERT INTO system_agents (id, code_name, display_name, description, status, model_version) VALUES
@@ -29,7 +30,8 @@ INSERT INTO system_agents (id, code_name, display_name, description, status, mod
 (5, 'offerGuard', 'OfferGuard AI', 'Evaluación de ofertas de empleo falsas (sueldos atípicos, esquemas piramidales, solicitud de compra de equipo previo).', 'ACTIVO', 'gemini-1.5-pro'),
 (6, 'safeAssistant', 'SafeAssistant Chat', 'Asistente de orientación preventiva ciudadana 24/7 en lenguaje claro y cercano para Costa Rica.', 'ACTIVO', 'gemini-1.5-flash'),
 (7, 'safeCoach', 'SafeCoach Educativo', 'Simulador y tutor interactivo de ingeniería social que explica las tácticas del atacante sin culpar a la víctima.', 'ACTIVO', 'gemini-1.5-flash'),
-(8, 'threatIntel', 'ThreatIntel CR', 'Agregador de inteligencia que extrae dominios y patrones de reportes para alimentar alertas de la comunidad.', 'ACTIVO', 'gemini-1.5-pro');
+(8, 'threatIntel', 'ThreatIntel CR', 'Agregador de inteligencia que extrae dominios y patrones de reportes para alimentar alertas de la comunidad.', 'ACTIVO', 'gemini-1.5-pro'),
+(9, 'callGuard', 'CallGuard AI', 'Detección de llamadas fraudulentas (llamada carcelaria, falso OIJ/Hacienda, llamada tripartita, secuestro virtual) desde transcripción o audio.', 'ACTIVO', 'gemini-2.5-flash');
 
 -- 4. Indicadores de Compromiso (IoCs) Iniciales para Costa Rica
 INSERT INTO ioc_indicators (ioc_type, value, threat_category, confidence_level, source, times_reported) VALUES

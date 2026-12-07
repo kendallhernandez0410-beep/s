@@ -3,7 +3,7 @@
 // USA OBLIGATORIAMENTE OPENROUTER_VISION_MODEL (Base64 o URL) + Tesseract.js OCR + Reglas BCCR
 
 const { redactPII } = require('../../utils/piiRedactor');
-const { askOpenRouterVisionJson, getVisionModel } = require('../openRouterService');
+const { askOpenRouterJson, askOpenRouterVisionJson, getVisionModel } = require('../openRouterService');
 
 /**
  * Detecta el MIME type a partir de la firma mágica del archivo de imagen
@@ -63,6 +63,29 @@ async function analyzeReceipt({ fileBuffer, fileName, mimeType, imageBase64, ima
     resolvedBase64 = `data:${resolvedMime};base64,${fileBuffer.toString('base64')}`;
   }
 
+  if (!resolvedBase64 && !imageUrl && !String(simulatedText || '').trim()) {
+    return {
+      agent: 'visionGuard',
+      displayName: 'VisionGuard OCR & Vision',
+      status: 'FAILED',
+      provider: 'Motor Forense SINPE CR',
+      riskScore: 0,
+      verdict: 'SEGURO',
+      findings: ['No se proporcionó imagen de comprobante, URL ni texto de referencia para analizar.'],
+      recommendation: 'Adjunte una captura de comprobante SINPE Móvil, pegue su URL o escriba el texto visible.',
+      forensicChecks: {
+        visionModel: getVisionModel(),
+        visionAnalyzed: false,
+        inputSource: 'NONE',
+        ocrEngine: 'No ejecutado',
+        ocrConfidence: 0,
+        extractedPreview: '',
+        metadataIntegrity: 'INDETERMINADO',
+        bccrCompliance: 'NO_APLICA'
+      }
+    };
+  }
+
   // 2. Intentar extracción OCR local con Tesseract.js si se subió una imagen válida
   const ocrResult = await extractTextWithTesseract(fileBuffer);
   const rawCombined = [ocrResult.extractedText, simulatedText, fileName].filter(Boolean).join(' ');
@@ -111,6 +134,7 @@ async function analyzeReceipt({ fileBuffer, fileName, mimeType, imageBase64, ima
   let provider = ocrResult.ocrUsed ? 'Tesseract.js OCR + Forense CR' : 'Motor Forense SINPE CR';
   let visionUsed = false;
   let aiRecommendation = null;
+  let aiBccrCompliance = null;
 
   if (resolvedBase64 || imageUrl) {
     const visionResult = await askOpenRouterVisionJson({
@@ -140,6 +164,40 @@ Responde SOLO en JSON válido: {"riskScore": 0-100, "findings": ["hallazgo foren
       if (typeof visionResult.parsed.recommendation === 'string' && visionResult.parsed.recommendation.trim()) {
         aiRecommendation = visionResult.parsed.recommendation.trim();
       }
+      if (typeof visionResult.parsed.bccrCompliance === 'string' && visionResult.parsed.bccrCompliance.trim()) {
+        aiBccrCompliance = visionResult.parsed.bccrCompliance.trim().toUpperCase();
+      }
+    } else if (!ocrResult.extractedText && !String(simulatedText || '').trim()) {
+      // Imagen sin texto extraído por OCR ni inspección Vision disponible: no marcar como SEGURO silenciosamente
+      riskScore = Math.max(riskScore, 45);
+      findings.push('No se logró extraer texto legible vía OCR ni validar la imagen mediante OpenRouter Vision; requiere verificación manual en la app bancaria.');
+    }
+  } else if (sanitizedOcr) {
+    // Respaldo semántico cuando solo se aporta texto de comprobante SINPE sin archivo de imagen
+    const textResult = await askOpenRouterJson({
+      systemPrompt: `Eres VisionGuard AI de SafeLink Costa Rica. Evalúas texto extraído de un supuesto comprobante SINPE Móvil según lineamientos BCCR.
+Responde SOLO en JSON válido: {"riskScore": 0-100, "findings": ["hallazgo 1"], "recommendation": "orientación preventiva", "bccrCompliance": "CONFORME|PARCIAL|SOSPECHOSO"}.`,
+      userPrompt: `Texto del comprobante sanitizado: ${sanitizedOcr}`
+    });
+    if (textResult.usedOpenRouter && textResult.parsed) {
+      provider = `OpenRouter (${textResult.model}) + Forense SINPE CR`;
+      const aiScore = Number(textResult.parsed.riskScore);
+      if (!Number.isNaN(aiScore)) {
+        riskScore = Math.max(riskScore, Math.min(100, Math.max(0, aiScore)));
+      }
+      if (Array.isArray(textResult.parsed.findings)) {
+        textResult.parsed.findings.forEach(f => {
+          if (typeof f === 'string' && f.trim() && !findings.includes(f.trim())) {
+            findings.push(f.trim());
+          }
+        });
+      }
+      if (typeof textResult.parsed.recommendation === 'string' && textResult.parsed.recommendation.trim()) {
+        aiRecommendation = textResult.parsed.recommendation.trim();
+      }
+      if (typeof textResult.parsed.bccrCompliance === 'string' && textResult.parsed.bccrCompliance.trim()) {
+        aiBccrCompliance = textResult.parsed.bccrCompliance.trim().toUpperCase();
+      }
     }
   }
 
@@ -163,7 +221,7 @@ Responde SOLO en JSON válido: {"riskScore": 0-100, "findings": ["hallazgo foren
       ocrConfidence: ocrResult.confidence,
       extractedPreview: sanitizedOcr.slice(0, 160),
       metadataIntegrity: riskScore < 40 ? 'COHERENTE' : 'SOSPECHOSO',
-      bccrCompliance: isSinpeContext || visionUsed ? 'VERIFICADO_PARCIAL' : 'NO_APLICA'
+      bccrCompliance: aiBccrCompliance || (isSinpeContext || visionUsed ? 'VERIFICADO_PARCIAL' : 'NO_APLICA')
     }
   };
 }

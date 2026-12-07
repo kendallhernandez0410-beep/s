@@ -86,7 +86,8 @@ export default function Academy() {
 
             <div className="space-y-2">
               {activeLesson.interactiveQuiz.options.map((opt, idx) => {
-                const isCorrect = idx === activeLesson.interactiveQuiz.correctIndex;
+                const correctIdx = activeLesson.interactiveQuiz.correct_index ?? activeLesson.interactiveQuiz.correctIndex;
+                const isCorrect = idx === correctIdx;
                 let btnStyle = 'border-[#222222] bg-[#000000] hover:bg-[#1a1a1a] text-gray-300';
                 if (showAnswer) {
                   if (isCorrect) {

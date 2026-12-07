@@ -20,6 +20,15 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('safelink_token', jwtToken);
   };
 
+  const updateUser = (partialUser) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, ...partialUser };
+      localStorage.setItem('safelink_user', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
   const login = async (email, password) => {
     try {
       const res = await fetch('/api/auth/login', {
@@ -57,7 +66,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, setSession }}>
+    <AuthContext.Provider value={{ user, token, login, logout, setSession, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

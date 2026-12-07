@@ -6,7 +6,21 @@ const { redactPII } = require('../../utils/piiRedactor');
 const { askOpenRouterJson } = require('../openRouterService');
 
 async function analyzeScamText({ messageText, channel = 'WHATSAPP' }) {
-  const cleanText = redactPII(messageText || '');
+  const cleanText = redactPII(messageText || '').trim();
+  if (!cleanText) {
+    return {
+      agent: 'scamGuard',
+      displayName: 'ScamGuard AI',
+      status: 'FAILED',
+      provider: 'Motor Heurístico CR',
+      riskScore: 0,
+      verdict: 'SEGURO',
+      findings: ['Mensaje vacío o no proporcionado.'],
+      recommendation: 'Pegue el mensaje recibido por WhatsApp, SMS o redes sociales para analizarlo.',
+      channel
+    };
+  }
+
   const findings = [];
   let riskScore = 0;
 
@@ -18,14 +32,14 @@ async function analyzeScamText({ messageText, channel = 'WHATSAPP' }) {
       desc: 'Patrón coincidente con estafa de llamada carcelaria / falso contador exigiendo trámites con firma digital.'
     },
     {
-      regex: /(ha ganado.*premio|sorteo kolbi|veh[ií]culo nuevo|felicitaciones.*ganador)/i,
+      regex: /(ha ganado.*premio|sorteo k[oö]lbi|veh[ií]culo nuevo|felicitaciones.*ganador)/i,
       score: 40,
       desc: 'Promesa de premios no solicitados con requisito de pago previo de "gastos administrativos" o recargas.'
     },
     {
-      regex: /(c[oó]digo que le envi[eé]|reenv[ií]eme el sms|pantallazo de su whatsapp)/i,
+      regex: /(c[oó]digo que le envi[eé]|reenv[ií]eme el sms|pantallazo de su whatsapp|token|otp|clave din[aá]mica|pin de acceso)/i,
       score: 50,
-      desc: 'Tentativa flagrante de robo de cuenta de WhatsApp o apoderamiento de sesión digital.'
+      desc: 'Tentativa flagrante de robo de cuenta de WhatsApp, token bancario o apoderamiento de sesión digital.'
     },
     {
       regex: /(sinpe m[oó]vil|le pagu[eé] de m[aá]s|me equivoqu[eé] en el n[uú]mero)/i,
@@ -36,6 +50,11 @@ async function analyzeScamText({ messageText, channel = 'WHATSAPP' }) {
       regex: /(familiar en apuros|estoy en aduanas|maletas retenidas)/i,
       score: 45,
       desc: 'Campaña clásica de la maleta retenida o familiar ficticio en tránsito aduanero.'
+    },
+    {
+      regex: /(ministerio de hacienda|embargo preventivo|multa oij|citaci[oó]n judicial).*(enlace|link|pagar|actualizar|urgente)/i,
+      score: 45,
+      desc: 'Suplantación de entidades oficiales (Hacienda / OIJ) usando amenazas legales y enlaces externos.'
     }
   ];
 

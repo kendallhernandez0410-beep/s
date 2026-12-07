@@ -8,7 +8,9 @@ const Role = sequelize.define('Role', {
   description: { type: DataTypes.STRING(255), allowNull: false }
 }, {
   tableName: 'roles',
-  timestamps: false
+  timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: false
 });
 
 // 2. Modelo Usuario
@@ -43,6 +45,7 @@ const AnalysisRequest = sequelize.define('AnalysisRequest', {
     field: 'target_type'
   },
   redactedInput: { type: DataTypes.TEXT, allowNull: false, field: 'redacted_input' },
+  clientIpHash: { type: DataTypes.STRING(64), allowNull: true, field: 'client_ip_hash' },
   status: { type: DataTypes.ENUM('PENDING', 'PROCESSING', 'COMPLETED', 'FAILED'), defaultValue: 'COMPLETED' }
 }, {
   tableName: 'analysis_requests',
@@ -97,6 +100,7 @@ const AuditLog = sequelize.define('AuditLog', {
   resourceType: { type: DataTypes.STRING(50), allowNull: false, field: 'resource_type' },
   resourceId: { type: DataTypes.STRING(100), allowNull: true, field: 'resource_id' },
   ipAddress: { type: DataTypes.STRING(45), allowNull: true, field: 'ip_address' },
+  userAgent: { type: DataTypes.STRING(255), allowNull: true, field: 'user_agent' },
   details: { type: DataTypes.JSON, allowNull: true }
 }, {
   tableName: 'audit_logs',
@@ -261,27 +265,78 @@ const AcademyLesson = sequelize.define('AcademyLesson', {
   updatedAt: false
 });
 
+// 16. Ejecuciones Individuales de Agentes (Trazabilidad Multi-Agente)
+const AgentExecution = sequelize.define('AgentExecution', {
+  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+  analysisRequestId: { type: DataTypes.INTEGER, allowNull: false, field: 'analysis_request_id' },
+  agentId: { type: DataTypes.INTEGER, allowNull: false, field: 'agent_id' },
+  executionOrder: { type: DataTypes.INTEGER, defaultValue: 1, field: 'execution_order' },
+  status: { type: DataTypes.ENUM('SUCCESS', 'FAILED', 'SKIPPED'), defaultValue: 'SUCCESS' },
+  latencyMs: { type: DataTypes.INTEGER, defaultValue: 0, field: 'latency_ms' },
+  confidenceScore: { type: DataTypes.DECIMAL(5, 2), defaultValue: 0.00, field: 'confidence_score' },
+  outputFindings: { type: DataTypes.JSON, allowNull: false, field: 'output_findings' }
+}, {
+  tableName: 'agent_executions',
+  timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: false
+});
+
+// 17. Progreso del Usuario en la Academia
+const UserProgress = sequelize.define('UserProgress', {
+  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+  userId: { type: DataTypes.INTEGER, allowNull: false, field: 'user_id' },
+  lessonId: { type: DataTypes.INTEGER, allowNull: false, field: 'lesson_id' },
+  completed: { type: DataTypes.BOOLEAN, defaultValue: false },
+  score: { type: DataTypes.INTEGER, defaultValue: 0 },
+  completedAt: { type: DataTypes.DATE, allowNull: true, field: 'completed_at' }
+}, {
+  tableName: 'user_progress',
+  timestamps: false
+});
+
 // Relaciones ORM (3FN)
-User.belongsTo(Role, { foreignKey: 'roleId', as: 'role' });
-Role.hasMany(User, { foreignKey: 'roleId', as: 'users' });
+User.belongsTo(Role, { foreignKey: 'roleId', as: 'role', onDelete: 'RESTRICT' });
+Role.hasMany(User, { foreignKey: 'roleId', as: 'users', onDelete: 'RESTRICT' });
+
+User.hasMany(UserConsent, { foreignKey: 'userId', as: 'consents', onDelete: 'CASCADE' });
+UserConsent.belongsTo(User, { foreignKey: 'userId', as: 'user', onDelete: 'CASCADE' });
 
 AnalysisRequest.hasOne(AnalysisResult, { foreignKey: 'requestId', as: 'result' });
 AnalysisResult.belongsTo(AnalysisRequest, { foreignKey: 'requestId', as: 'request' });
 
-User.hasMany(AnalysisRequest, { foreignKey: 'userId', as: 'analyses' });
-AnalysisRequest.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+User.hasMany(AnalysisRequest, { foreignKey: 'userId', as: 'analyses', onDelete: 'SET NULL' });
+AnalysisRequest.belongsTo(User, { foreignKey: 'userId', as: 'user', onDelete: 'SET NULL' });
 
-User.hasMany(BlacklistedToken, { foreignKey: 'userId', as: 'blacklistedTokens' });
-BlacklistedToken.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+User.hasMany(BlacklistedToken, { foreignKey: 'userId', as: 'blacklistedTokens', onDelete: 'CASCADE' });
+BlacklistedToken.belongsTo(User, { foreignKey: 'userId', as: 'user', onDelete: 'CASCADE' });
 
-User.hasMany(AuditLog, { foreignKey: 'userId', as: 'auditLogs' });
-AuditLog.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+User.hasMany(AuditLog, { foreignKey: 'userId', as: 'auditLogs', onDelete: 'SET NULL' });
+AuditLog.belongsTo(User, { foreignKey: 'userId', as: 'user', onDelete: 'SET NULL' });
 
-User.hasMany(SecurityReport, { foreignKey: 'userId', as: 'reports' });
-SecurityReport.belongsTo(User, { foreignKey: 'userId', as: 'reporter' });
+User.hasMany(SecurityReport, { foreignKey: 'userId', as: 'reports', onDelete: 'SET NULL' });
+SecurityReport.belongsTo(User, { foreignKey: 'userId', as: 'reporter', onDelete: 'SET NULL' });
+User.hasMany(SecurityReport, { foreignKey: 'assignedAdminId', as: 'assignedReports', onDelete: 'SET NULL' });
+SecurityReport.belongsTo(User, { foreignKey: 'assignedAdminId', as: 'assignedAdmin', onDelete: 'SET NULL' });
 
-AcademyModule.hasMany(AcademyLesson, { foreignKey: 'moduleId', as: 'lessons' });
-AcademyLesson.belongsTo(AcademyModule, { foreignKey: 'moduleId', as: 'module' });
+User.hasMany(CommunityAlert, { foreignKey: 'createdBy', as: 'communityAlerts', onDelete: 'SET NULL' });
+CommunityAlert.belongsTo(User, { foreignKey: 'createdBy', as: 'creator', onDelete: 'SET NULL' });
+
+User.hasMany(GovernancePolicy, { foreignKey: 'createdBy', as: 'governancePolicies', onDelete: 'SET NULL' });
+GovernancePolicy.belongsTo(User, { foreignKey: 'createdBy', as: 'creator', onDelete: 'SET NULL' });
+
+AcademyModule.hasMany(AcademyLesson, { foreignKey: 'moduleId', as: 'lessons', onDelete: 'CASCADE' });
+AcademyLesson.belongsTo(AcademyModule, { foreignKey: 'moduleId', as: 'module', onDelete: 'CASCADE' });
+
+AnalysisRequest.hasMany(AgentExecution, { foreignKey: 'analysisRequestId', as: 'executions', onDelete: 'CASCADE' });
+AgentExecution.belongsTo(AnalysisRequest, { foreignKey: 'analysisRequestId', as: 'request', onDelete: 'CASCADE' });
+SystemAgent.hasMany(AgentExecution, { foreignKey: 'agentId', as: 'executions', onDelete: 'RESTRICT' });
+AgentExecution.belongsTo(SystemAgent, { foreignKey: 'agentId', as: 'agent', onDelete: 'RESTRICT' });
+
+User.hasMany(UserProgress, { foreignKey: 'userId', as: 'progress', onDelete: 'CASCADE' });
+UserProgress.belongsTo(User, { foreignKey: 'userId', as: 'user', onDelete: 'CASCADE' });
+AcademyLesson.hasMany(UserProgress, { foreignKey: 'lessonId', as: 'userProgress', onDelete: 'CASCADE' });
+UserProgress.belongsTo(AcademyLesson, { foreignKey: 'lessonId', as: 'lesson', onDelete: 'CASCADE' });
 
 module.exports = {
   sequelize,
@@ -299,5 +354,7 @@ module.exports = {
   RagDocument,
   SecurityReport,
   AcademyModule,
-  AcademyLesson
+  AcademyLesson,
+  AgentExecution,
+  UserProgress
 };

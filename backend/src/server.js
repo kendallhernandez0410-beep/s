@@ -11,6 +11,7 @@ const errorHandler = require('./middlewares/errorHandler');
 const logger = require('./utils/logger');
 const { checkDbConnection } = require('./config/db');
 const { testSequelizeConnection } = require('./config/sequelize');
+const { isDemoModeEnabled } = require('./services/demoStore');
 
 // Rutas
 const authRoutes = require('./routes/auth.routes');
@@ -40,14 +41,24 @@ app.use(generalLimiter);
 app.get('/health', async (req, res) => {
   const dbConnected = await checkDbConnection();
   const ormConnected = await testSequelizeConnection();
-  res.json({
-    status: 'ONLINE',
+  const mysqlReady = dbConnected && ormConnected;
+  const demoModeEnabled = isDemoModeEnabled();
+  const status = mysqlReady ? 'ONLINE' : (demoModeEnabled ? 'DEMO' : 'DEGRADED');
+  res.status(mysqlReady || demoModeEnabled ? 200 : 503).json({
+    status,
     app: 'SafeLink AI Backend',
     motto: 'Antes de confiar, verifica',
     country: 'Costa Rica',
     timestamp: new Date().toISOString(),
-    databaseStatus: dbConnected ? 'CONECTADO_MYSQL' : 'MODO_DEMO_EN_MEMORIA',
-    ormStatus: ormConnected ? 'SEQUELIZE_ACTIVO' : 'SEQUELIZE_OFFLINE'
+    databaseStatus: mysqlReady ? 'CONECTADO_MYSQL' : 'DESCONECTADO',
+    ormStatus: ormConnected ? 'SEQUELIZE_ACTIVO' : 'SEQUELIZE_OFFLINE',
+    persistenceMode: mysqlReady ? 'MYSQL' : (demoModeEnabled ? 'MODO_DEMO_EN_MEMORIA' : 'MYSQL_REQUERIDO'),
+    demoModeEnabled,
+    message: mysqlReady
+      ? 'Persistencia MySQL disponible.'
+      : (demoModeEnabled
+          ? 'Modo demo explícito; los cambios en memoria no son persistentes.'
+          : 'MySQL no disponible; las operaciones de datos están deshabilitadas.')
   });
 });
 

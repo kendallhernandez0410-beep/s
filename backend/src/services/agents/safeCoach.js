@@ -50,6 +50,72 @@ const fallbackScenarios = {
       }
     ],
     tacticAnalysis: 'Uso del miedo y el susto financiero para inducir un estado de pánico que bloquea el pensamiento analítico.'
+  },
+  ESTAFA_HACIENDA: {
+    title: 'El SMS de Embargo del Ministerio de Hacienda',
+    microCapsule: 'El Ministerio de Hacienda de Costa Rica NO envía enlaces por SMS o WhatsApp para renovar la Firma Digital ni para evitar embargos bancarios.',
+    context: 'Recibe un SMS con el texto: "HACIENDA CR: Su cuenta presenta omisión tributaria y será embargada en 24h. Regularice aquí: http://hacienda-atv-cr.info".',
+    options: [
+      {
+        id: 'A',
+        text: 'Ingresar al enlace del SMS e introducir su usuario bancario o tarjeta para evitar el embargo.',
+        isSecure: false,
+        feedback: 'Riesgo crítico: El dominio ".info" no pertenece al Gobierno de Costa Rica (.go.cr). Es un sitio clonado para capturar credenciales.'
+      },
+      {
+        id: 'B',
+        text: 'Ignorar el enlace, entrar directamente a www.hacienda.go.cr desde el navegador y verificar su estado tributario o en ATV.',
+        isSecure: true,
+        feedback: '¡Correcto! Siempre debe verificar en el portal oficial .go.cr sin usar enlaces recibidos por mensajería.'
+      },
+      {
+        id: 'C',
+        text: 'Reenviar el SMS a sus contactos para preguntar si les llegó igual.',
+        isSecure: false,
+        feedback: 'Evite reenviar enlaces maliciosos; repórtelo en SafeLink AI para alertar a la comunidad.'
+      }
+    ],
+    tacticAnalysis: 'Suplantación de autoridad tributaria con amenaza de embargo inmediato para provocar obediencia rápida.'
+  },
+  LLAMADA_CARCELARIA: {
+    title: 'La Llamada del "Contador y la Firma Digital"',
+    microCapsule: 'Las llamadas desde centros penales suelen fingir ser contadores, funcionarios municipales o agentes del OIJ pidiendo llamadas tripartitas o códigos.',
+    context: 'Un supuesto contador municipal le llama diciendo que debe actualizar su Firma Digital en ese instante y le pide hacer una llamada tripartita con un "técnico" mientras dicta un código que llegó a su celular.',
+    options: [
+      {
+        id: 'A',
+        text: 'Mantener la llamada tripartita y dictar el código para completar el trámite.',
+        isSecure: false,
+        feedback: 'Riesgo severo: La llamada tripartita busca capturar su sesión bancaria o WhatsApp mediante códigos OTP.'
+      },
+      {
+        id: 'B',
+        text: 'Colgar de inmediato, no compartir códigos y reportar el número a la línea confidencial del OIJ (800-8000-645).',
+        isSecure: true,
+        feedback: '¡Excelente reacción! Cortar la comunicación anula la presión psicológica del estafador.'
+      }
+    ],
+    tacticAnalysis: 'Ingeniería social de autoridad técnica combinada con distracción en llamada tripartita.'
+  },
+  FALSA_OFERTA: {
+    title: 'Trabajo Remoto Pagando por Likes en Telegram',
+    microCapsule: 'Ninguna empresa seria en Costa Rica le pedirá depositar dinero previo para "desbloquear comisiones", uniformes o exámenes médicos.',
+    context: 'Le escriben por WhatsApp ofreciendo ¢30,000 diarios por dar likes a videos y luego le piden pasar a Telegram y depositar ¢25,000 para subir de nivel VIP.',
+    options: [
+      {
+        id: 'A',
+        text: 'Depositar los ¢25,000 porque el primer día sí le pagaron ¢3,000 de prueba.',
+        isSecure: false,
+        feedback: 'Trampa clásica (Click-farm): Pagan montos pequeños al inicio para ganar confianza y luego retienen depósitos mayores.'
+      },
+      {
+        id: 'B',
+        text: 'Rechazar cualquier solicitud de depósito previo y verificar la empresa en Hacienda / CCSS.',
+        isSecure: true,
+        feedback: '¡Decisión segura! Un trabajo legítimo nunca exige que el candidato pague dinero para cobrar.'
+      }
+    ],
+    tacticAnalysis: 'Principio de reciprocidad y prueba social falsa mediante micropagos iniciales.'
   }
 };
 
@@ -82,6 +148,8 @@ Responde SOLO en JSON válido con exactamente esta estructura:
     return {
       agent: 'safeCoach',
       displayName: 'SafeCoach Educativo',
+      category,
+      difficulty,
       provider: `OpenRouter (${aiResult.model})`,
       scenario: aiResult.parsed,
       learningObjective: 'Desarrollar reflejos preventivos sin sensación de culpa ni vulnerabilidad.'
@@ -92,6 +160,8 @@ Responde SOLO en JSON válido con exactamente esta estructura:
   return {
     agent: 'safeCoach',
     displayName: 'SafeCoach Educativo',
+    category,
+    difficulty,
     provider: 'Catálogo Educativo Local CR',
     scenario: selected,
     learningObjective: 'Desarrollar reflejos preventivos sin sensación de culpa ni vulnerabilidad.'

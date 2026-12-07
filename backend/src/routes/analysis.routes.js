@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const { optionalToken } = require('../middlewares/authJwt');
+const { verifyToken, optionalToken } = require('../middlewares/authJwt');
+const { validateBody } = require('../middlewares/validator');
 const { analysisLimiter } = require('../middlewares/rateLimiter');
 const analysisController = require('../controllers/analysis.controller');
 
@@ -15,12 +16,13 @@ const upload = multer({
 router.get('/dashboard-metrics', optionalToken, analysisController.getDashboardMetrics);
 
 // Escaneo general y detección de estafas
-router.post('/scan', analysisLimiter, optionalToken, analysisController.scan);
+router.post('/scan', analysisLimiter, optionalToken, validateBody(analysisController.scanSchema), analysisController.scan);
 
 // Escaneo forense de comprobante SINPE
 router.post('/scan-receipt', analysisLimiter, optionalToken, upload.single('receipt'), analysisController.scanReceipt);
 
 // Historial de solicitudes
 router.get('/history', optionalToken, analysisController.getHistory);
+router.delete('/history/:id', verifyToken, analysisController.deleteHistoryItem);
 
 module.exports = router;
