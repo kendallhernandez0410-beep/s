@@ -1789,7 +1789,7 @@ export default function App() {
                     <div className="rounded-xl overflow-hidden border border-border-card h-64 bg-bg-input">
                       <iframe
                         title="Mapa de San José, Costa Rica"
-                        src="https://www.openstreetmap.org/export/embed.html?bbox=-84.115%2C9.915%2C-84.060%2C9.955&layer=mapnik&marker=9.9333%2C-84.0833"
+                        src="https://maps.google.com/maps?q=San%20Jose,%20Costa%20Rica&t=&z=13&ie=UTF8&iwloc=&output=embed"
                         className="w-full h-full border-0"
                         loading="lazy"
                       />
@@ -1948,7 +1948,7 @@ export default function App() {
                     <div className="rounded-xl overflow-hidden border border-border-card h-64 bg-bg-input">
                       <iframe
                         title="Mapa de San José, Costa Rica"
-                        src="https://www.openstreetmap.org/export/embed.html?bbox=-84.115%2C9.915%2C-84.060%2C9.955&layer=mapnik&marker=9.9333%2C-84.0833"
+                        src="https://maps.google.com/maps?q=San%20Jose,%20Costa%20Rica&t=&z=13&ie=UTF8&iwloc=&output=embed"
                         className="w-full h-full border-0"
                         loading="lazy"
                       />
