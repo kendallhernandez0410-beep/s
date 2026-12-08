@@ -1210,20 +1210,25 @@ export default function App() {
 
           {/* SIDEBAR PLEGABLE (Solo cuando hay sesión iniciada y en Desktop/Tablet) */}
           {user && (previewMode === 'DESKTOP' || previewMode === 'RESPONSIVE') && !isAuthScreen && (
-            <aside className={`${sidebarCollapsed ? 'w-20' : 'w-64'} bg-bg-card border-r border-border-card p-4 flex-col justify-between shrink-0 transition-all duration-200 overflow-y-auto ${
+            <aside className={`${sidebarCollapsed ? 'w-20' : 'w-64'} bg-[#2E0E4F] border-r border-white/10 p-4 flex-col justify-between shrink-0 transition-all duration-200 overflow-y-auto text-white ${
               previewMode === 'RESPONSIVE' ? 'hidden md:flex' : 'flex'
             }`}>
               <div className="space-y-6">
                 {/* Logo SafeLink AI + Botón Plegar */}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <img src="/logo.png" alt="SafeLink AI" className="h-10 w-auto object-contain rounded-lg bg-white/95 p-0.5 shrink-0" />
-                    {!sidebarCollapsed && <span className="font-bold text-base text-text-main tracking-tight truncate">SafeLink AI</span>}
+                    {!sidebarCollapsed && (
+                      <div className="min-w-0">
+                        <span className="font-bold text-base text-white tracking-tight block truncate">SafeLink AI</span>
+                        <span className="text-[10px] text-purple-200/70 block truncate">Costa Rica</span>
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
                     onClick={() => setSidebarCollapsed((v) => !v)}
-                    className="p-1.5 rounded-lg bg-bg-main border border-border-card text-text-muted hover:text-lavender transition shrink-0"
+                    className="p-1.5 rounded-lg bg-white/10 border border-white/15 text-purple-200 hover:text-white hover:bg-white/20 transition shrink-0"
                     title={sidebarCollapsed ? 'Expandir menú' : 'Plegar menú'}
                   >
                     {sidebarCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
@@ -1232,7 +1237,7 @@ export default function App() {
 
                 {/* Subtítulo GENERAL */}
                 <div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted block mb-2 px-3">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-purple-200/60 block mb-2 px-3">
                     GENERAL
                   </span>
                   <nav className="space-y-1">
@@ -1246,11 +1251,11 @@ export default function App() {
                           onClick={() => navigateTo(item.id)}
                           className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition ${
                             isActive
-                              ? 'bg-bg-elevated text-lavender border border-primary/30 shadow-[0_0_10px_rgba(168,85,247,0.1)] font-semibold'
-                              : 'text-text-muted hover:text-text-main hover:bg-bg-elevated'
+                              ? 'bg-[#5B21B6] text-white border border-purple-400/30 shadow-[0_4px_14px_rgba(147,51,234,0.35)] font-semibold'
+                              : 'text-purple-100/80 hover:text-white hover:bg-white/10'
                           }`}
                         >
-                          <Icon className="w-4 h-4 text-text-muted shrink-0" />
+                          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-purple-200/70'}`} />
                           <span>{item.label}</span>
                         </button>
                       );
@@ -1261,7 +1266,7 @@ export default function App() {
                 {/* Módulos exclusivos del rol autenticado (RBAC) */}
                 {roleMenuItems.length > 0 && (
                   <div>
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted block mb-2 px-3">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-purple-200/60 block mb-2 px-3">
                       GESTIÓN ({user.role.replace('ROLE_', '')})
                     </span>
                     <nav className="space-y-1">
@@ -1274,11 +1279,11 @@ export default function App() {
                             onClick={() => navigateTo(item.id)}
                             className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition ${
                               isActive
-                                ? 'bg-bg-elevated text-lavender border border-primary/30 font-semibold'
-                                : 'text-text-muted hover:text-text-main hover:bg-bg-elevated'
+                                ? 'bg-[#5B21B6] text-white border border-purple-400/30 shadow-[0_4px_14px_rgba(147,51,234,0.35)] font-semibold'
+                                : 'text-purple-100/80 hover:text-white hover:bg-white/10'
                             }`}
                           >
-                            <Icon className="w-4 h-4 text-text-muted shrink-0" />
+                            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-purple-200/70'}`} />
                             <span>{item.label}</span>
                           </button>
                         );
@@ -1289,13 +1294,13 @@ export default function App() {
               </div>
 
               {/* Botón Cerrar Sesión */}
-              <div className="pt-4 border-t border-border-card">
+              <div className="pt-4 border-t border-white/10">
                 <button
                   onClick={async () => {
                     await logout();
                     navigateTo('01 Login');
                   }}
-                  className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-bg-main border border-border-card text-xs text-text-muted hover:text-alert hover:border-alert/40 transition"
+                  className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-white/10 border border-white/15 text-xs text-purple-100 hover:text-white hover:bg-rose-500/20 hover:border-rose-400/40 transition"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Cerrar sesión</span>
@@ -1956,41 +1961,54 @@ export default function App() {
 
                   {/* 3 Métricas Operativas */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {dashboardMetrics.map((m, idx) => (
-                      <div key={idx} className="bg-bg-card border border-primary/30 rounded-2xl p-5 space-y-1 shadow-sm">
-                        <span className="text-xs font-mono text-text-muted uppercase">{m.label}</span>
-                        <p className="text-3xl font-bold font-mono text-lavender">{m.value}</p>
-                      </div>
-                    ))}
+                    {dashboardMetrics.map((m, idx) => {
+                      const MIcon = idx === 0 ? Users : idx === 1 ? Bot : ShieldAlert;
+                      return (
+                        <div key={idx} className="bg-bg-card border border-border-card rounded-2xl p-5 flex items-center justify-between shadow-sm">
+                          <div>
+                            <span className="text-xs text-text-muted block">{m.label}</span>
+                            <p className="text-2xl font-bold font-mono text-text-main mt-1">{m.value}</p>
+                          </div>
+                          <div className="w-10 h-10 rounded-xl bg-bg-elevated flex items-center justify-center text-lavender shrink-0">
+                            <MIcon className="w-5 h-5" />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
 
-                  {/* Accesos Rápidos de Gestión según Rol */}
-                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-3 shadow-sm">
-                    <h3 className="text-xs font-mono font-bold text-lavender uppercase">Módulos de Supervisión</h3>
-                    <div className="flex flex-wrap gap-2">
-                      {user?.role === 'ROLE_ADMIN' && (
-                        <button onClick={() => navigateTo('14 Administración')} className="px-4 py-2 rounded-xl bg-bg-input border border-border-card hover:border-primary text-xs font-mono text-text-main">
-                          Administración de Usuarios y Agentes →
-                        </button>
-                      )}
-                      {['ROLE_ADMIN', 'ROLE_SECURITY_ANALYST'].includes(user?.role) && (
-                        <button onClick={() => navigateTo('15 Documentos RAG')} className="px-4 py-2 rounded-xl bg-bg-input border border-border-card hover:border-primary text-xs font-mono text-text-main">
-                          Base de Conocimiento RAG →
-                        </button>
-                      )}
-                      {['ROLE_ADMIN', 'ROLE_AUDITOR'].includes(user?.role) && (
-                        <>
-                          <button onClick={() => navigateTo('16 Gobernanza y bitácoras')} className="px-4 py-2 rounded-xl bg-bg-input border border-border-card hover:border-primary text-xs font-mono text-text-main">
-                            Gobernanza y Bitácoras →
+                  {/* Módulos de supervisión (Tarjetas en cuadrícula 3 columnas) */}
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-bold text-text-main">Módulos de supervisión</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {[
+                        ...(user?.role === 'ROLE_ADMIN' ? [{ title: 'Usuarios y agentes', desc: 'Roles, permisos y agentes IA.', target: '14 Administración', icon: Users }] : []),
+                        ...(['ROLE_ADMIN', 'ROLE_SECURITY_ANALYST'].includes(user?.role) ? [{ title: 'Base RAG', desc: 'Fuentes y documentos indexados.', target: '15 Documentos RAG', icon: Database }] : []),
+                        ...(['ROLE_ADMIN', 'ROLE_AUDITOR'].includes(user?.role) ? [
+                          { title: 'Gobernanza y bitácoras', desc: 'Trazabilidad y auditoría técnica.', target: '16 Gobernanza y bitácoras', icon: Layers },
+                          { title: 'Bajas — Ley 8968', desc: 'Solicitudes de supresión de datos.', target: '22 Gestión de bajas', icon: CheckSquare }
+                        ] : []),
+                        { title: 'Reportes y SafeDoc', desc: 'Informes ejecutivos y documentos.', target: '13 Reportes', icon: FileText }
+                      ].map((mod) => {
+                        const ModIcon = mod.icon;
+                        return (
+                          <button
+                            key={mod.title}
+                            type="button"
+                            onClick={() => navigateTo(mod.target)}
+                            className="text-left bg-bg-card border border-border-card hover:border-primary rounded-2xl p-5 space-y-3 shadow-sm transition group"
+                          >
+                            <div className="w-9 h-9 rounded-xl bg-bg-elevated flex items-center justify-center text-lavender group-hover:bg-primary group-hover:text-white transition">
+                              <ModIcon className="w-4 h-4" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-bold text-text-main">{mod.title}</p>
+                              <p className="text-xs text-text-muted mt-0.5">{mod.desc}</p>
+                            </div>
+                            <span className="text-xs font-mono text-lavender font-semibold inline-block">Acceder →</span>
                           </button>
-                          <button onClick={() => navigateTo('22 Gestión de bajas')} className="px-4 py-2 rounded-xl bg-bg-input border border-border-card hover:border-primary text-xs font-mono text-text-main">
-                            Bajas Ley 8968 →
-                          </button>
-                        </>
-                      )}
-                      <button onClick={() => navigateTo('13 Reportes')} className="px-4 py-2 rounded-xl bg-bg-input border border-border-card hover:border-primary text-xs font-mono text-text-main">
-                        Reportes y SafeDoc AI →
-                      </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -2008,29 +2026,55 @@ export default function App() {
                         Ver todo →
                       </button>
                     </div>
-                    <div className="space-y-2 font-mono text-xs">
+                    <div className="overflow-x-auto">
                       {historyList.length > 0 ? (
-                        historyList.slice(0, 5).map((r, i) => (
-                          <div key={i} className="p-3 bg-bg-input border border-border-card rounded-xl flex items-center justify-between hover:border-primary/40 transition">
-                            <div className="flex items-center gap-2 truncate pr-2">
-                              <span className="text-text-muted shrink-0">#{r.id.replace('ANL-', '')}</span>
-                              <span className="text-text-muted">·</span>
-                              <span className="text-text-main font-semibold shrink-0">{r.targetType}</span>
-                              <span className="hidden sm:inline text-text-muted text-[11px] truncate">({r.redactedInput})</span>
-                            </div>
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                              r.verdict === 'ALTO_RIESGO'
-                                ? 'bg-alert/20 text-alert border border-alert/30'
-                                : (r.verdict === 'POSIBLE_RIESGO'
-                                  ? 'bg-lavender/20 text-lavender border border-lavender/30'
-                                  : 'bg-safe/20 text-safe border border-safe/30')
-                            }`}>
-                              {r.verdict === 'ALTO_RIESGO' ? 'Riesgo Alto' : (r.verdict === 'POSIBLE_RIESGO' ? 'Revisado' : 'Completado')}
-                            </span>
-                          </div>
-                        ))
+                        <table className="w-full text-left border-collapse text-xs font-mono">
+                          <thead>
+                            <tr className="border-b border-border-card text-[10px] text-text-muted uppercase">
+                              <th className="py-2 pr-3">Registro</th>
+                              <th className="py-2 pr-3">Tipo de análisis</th>
+                              <th className="py-2 pr-3">Descripción</th>
+                              <th className="py-2 pr-3">Fecha y hora</th>
+                              <th className="py-2 pr-3">Estado</th>
+                              <th className="py-2 text-right">Acciones</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border-card">
+                            {historyList.slice(0, 6).map((r, i) => (
+                              <tr key={i} className="hover:bg-bg-elevated/50 transition">
+                                <td className="py-2.5 pr-3 text-text-muted font-semibold">REC-{r.id.replace('ANL-', '')}</td>
+                                <td className="py-2.5 pr-3 text-text-main font-semibold">{r.targetType}</td>
+                                <td className="py-2.5 pr-3 text-text-muted max-w-[220px] truncate">{r.redactedInput}</td>
+                                <td className="py-2.5 pr-3 text-text-muted text-[11px]">{new Date(r.createdAt).toLocaleString('es-CR')}</td>
+                                <td className="py-2.5 pr-3">
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    r.verdict === 'ALTO_RIESGO'
+                                      ? 'bg-alert/20 text-alert border border-alert/30'
+                                      : (r.verdict === 'POSIBLE_RIESGO'
+                                        ? 'bg-lavender/20 text-lavender border border-lavender/30'
+                                        : 'bg-safe/20 text-safe border border-safe/30')
+                                  }`}>
+                                    {r.verdict === 'ALTO_RIESGO' ? 'Riesgo alto' : (r.verdict === 'POSIBLE_RIESGO' ? 'Riesgo medio' : 'Completado')}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedRecord(r);
+                                      navigateTo('10 Detalle de análisis');
+                                    }}
+                                    className="text-lavender hover:underline font-semibold"
+                                  >
+                                    Inspeccionar
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       ) : (
-                        <div className="p-4 bg-bg-input border border-border-card rounded-xl text-center text-text-muted">
+                        <div className="p-4 bg-bg-input border border-border-card rounded-xl text-center text-text-muted text-xs font-mono">
                           Cargando registros recientes desde MySQL...
                         </div>
                       )}
