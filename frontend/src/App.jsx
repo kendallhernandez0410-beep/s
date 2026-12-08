@@ -5,7 +5,7 @@ import {
   Image as ImageIcon, Briefcase, Bot, GraduationCap, ChevronRight, Download,
   ArrowRight, Shield, Layers, HelpCircle, AlertOctagon, History, UserCheck,
   Smartphone, Monitor, LogOut, CheckSquare, Sparkles, Filter, RefreshCw,
-  Sun, Moon, Menu, X, Building2, DollarSign, Trash2, Plus
+  Sun, Moon, Menu, X, Building2, DollarSign, Trash2, Plus, Bell, ChevronLeft, Info
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { useTheme } from './context/ThemeContext';
@@ -29,6 +29,17 @@ export default function App() {
   const [activeScreen, setActiveScreen] = useState(() => (user ? getDashboardForRole(user.role) : '01 Login'));
   const [previewMode, setPreviewMode] = useState('RESPONSIVE'); // 'RESPONSIVE' | 'DESKTOP' | 'MOBILE'
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [featureSearch, setFeatureSearch] = useState('');
+  const [floatingChatOpen, setFloatingChatOpen] = useState(false);
+  const [systemOnline, setSystemOnline] = useState(true);
+
+  useEffect(() => {
+    fetch('/health')
+      .then((r) => r.json())
+      .then((d) => setSystemOnline(d?.status === 'ONLINE'))
+      .catch(() => setSystemOnline(false));
+  }, []);
 
   const navigateTo = (screenId) => {
     setActiveScreen(screenId);
@@ -188,6 +199,7 @@ export default function App() {
   const [activeLesson, setActiveLesson] = useState(null);
   const [lessonQuizChoice, setLessonQuizChoice] = useState(null);
   const [completedLessonIds, setCompletedLessonIds] = useState([]);
+  const [academyFilter, setAcademyFilter] = useState('TODOS');
 
   // Administración (14), RAG (15), Gobernanza (16), Bajas Ley 8968 (22)
   const [agentsStatus, setAgentsStatus] = useState([]);
@@ -228,8 +240,10 @@ export default function App() {
     { id: '31 Reputación externa', label: 'Hacienda & BCCR', icon: Building2 },
     { id: '09 Historial', label: 'Historial', icon: History },
     { id: '11 Centro de amenazas', label: 'Amenazas', icon: ShieldAlert },
-    { id: '12 Academia digital', label: 'Información', icon: GraduationCap },
+    { id: '12 Academia digital', label: 'Información', icon: Info },
+    { id: '33 Academia', label: 'Academia', icon: GraduationCap },
     { id: '13 Reportes', label: 'Reportes', icon: AlertTriangle },
+    { id: '32 Quienes somos', label: 'Quiénes somos', icon: Shield },
     { id: '17 Perfil', label: 'Mi cuenta', icon: UserCheck }
   ];
 
@@ -310,7 +324,7 @@ export default function App() {
         .catch(() => {});
     }
 
-    if (activeScreen === '12 Academia digital') {
+    if (activeScreen === '12 Academia digital' || activeScreen === '33 Academia') {
       fetch('/api/academy/modules')
         .then(res => res.json())
         .then(d => { if (d.success && d.data) setAcademyModules(d.data); })
@@ -1094,6 +1108,47 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-2.5">
+          {user && (
+            <div className="hidden md:flex items-center relative">
+              <Search className="w-3.5 h-3.5 text-text-muted absolute left-2.5" />
+              <input
+                type="text"
+                value={featureSearch}
+                onChange={(e) => setFeatureSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && featureSearch.trim()) {
+                    const q = featureSearch.toLowerCase();
+                    const found = [...menuItems, ...roleMenuItems].find((m) => m.label.toLowerCase().includes(q));
+                    if (found) {
+                      navigateTo(found.id);
+                      setFeatureSearch('');
+                    }
+                  }
+                }}
+                placeholder="Buscar módulo..."
+                aria-label="Buscar módulo"
+                className="bg-bg-main border border-border-card rounded-xl pl-8 pr-3 py-1 text-xs text-text-main focus:outline-none focus:border-primary w-40"
+              />
+            </div>
+          )}
+
+          {user && (
+            <button
+              type="button"
+              onClick={() => navigateTo(userDashboard)}
+              className="relative p-1.5 rounded-xl bg-bg-elevated border border-border-card text-text-main hover:border-primary transition"
+              title="Notificaciones"
+              aria-label="Notificaciones"
+            >
+              <Bell className="w-3.5 h-3.5 text-lavender" />
+              {notifications.filter((n) => !n.isRead).length > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-alert text-white text-[9px] font-bold flex items-center justify-center">
+                  {notifications.filter((n) => !n.isRead).length}
+                </span>
+              )}
+            </button>
+          )}
+
           {/* Botón de Alternancia Modo Claro / Modo Oscuro */}
           <button
             onClick={toggleTheme}
@@ -1142,9 +1197,9 @@ export default function App() {
             </button>
           </div>
 
-          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-bg-main border border-border-card font-mono text-[11px] text-safe">
-            <span className="w-2 h-2 rounded-full bg-safe animate-pulse"></span>
-            {user ? user.role.replace('ROLE_', '') : 'ACCESO SEGURO'}
+          <div className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-bg-main border border-border-card font-mono text-[11px] ${systemOnline ? 'text-safe' : 'text-alert'}`}>
+            <span className={`w-2 h-2 rounded-full ${systemOnline ? 'bg-safe animate-pulse' : 'bg-alert'}`}></span>
+            {user ? user.role.replace('ROLE_', '') : (systemOnline ? 'EN LÍNEA' : 'SIN CONEXIÓN')}
           </div>
         </div>
       </header>
@@ -1153,21 +1208,26 @@ export default function App() {
       <div className="flex-1 flex justify-center p-1 sm:p-2 md:p-3 overflow-y-auto">
         <div className={`w-full bg-bg-main flex overflow-hidden transition-all ${containerClasses()}`}>
 
-          {/* SIDEBAR (Solo cuando hay sesión iniciada y en Desktop/Tablet) */}
+          {/* SIDEBAR PLEGABLE (Solo cuando hay sesión iniciada y en Desktop/Tablet) */}
           {user && (previewMode === 'DESKTOP' || previewMode === 'RESPONSIVE') && !isAuthScreen && (
-            <aside className={`w-64 bg-bg-card border-r border-border-card p-5 flex-col justify-between shrink-0 transition-colors overflow-y-auto ${
+            <aside className={`${sidebarCollapsed ? 'w-20' : 'w-64'} bg-bg-card border-r border-border-card p-4 flex-col justify-between shrink-0 transition-all duration-200 overflow-y-auto ${
               previewMode === 'RESPONSIVE' ? 'hidden md:flex' : 'flex'
             }`}>
               <div className="space-y-6">
-                {/* Logo SafeLink AI ● ACTIVO */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <img src="/logo.png" alt="SafeLink AI" className="h-9 w-auto object-contain rounded-lg bg-white/95 p-0.5" />
-                    <span className="font-bold text-base text-text-main tracking-tight">SafeLink AI</span>
+                {/* Logo SafeLink AI + Botón Plegar */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <img src="/logo.png" alt="SafeLink AI" className="h-10 w-auto object-contain rounded-lg bg-white/95 p-0.5 shrink-0" />
+                    {!sidebarCollapsed && <span className="font-bold text-base text-text-main tracking-tight truncate">SafeLink AI</span>}
                   </div>
-                  <span className="text-[10px] font-mono text-safe bg-bg-main px-2 py-0.5 rounded border border-border-card">
-                    ● ACTIVO
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarCollapsed((v) => !v)}
+                    className="p-1.5 rounded-lg bg-bg-main border border-border-card text-text-muted hover:text-lavender transition shrink-0"
+                    title={sidebarCollapsed ? 'Expandir menú' : 'Plegar menú'}
+                  >
+                    {sidebarCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+                  </button>
                 </div>
 
                 {/* Subtítulo GENERAL */}
@@ -1619,32 +1679,115 @@ export default function App() {
               {/* ---------------- 04 DASHBOARD USUARIO (EXCLUSIVO CIUDADANO) ---------------- */}
               {activeScreen === '04 Dashboard usuario' && (
                 <div className="space-y-6">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div>
-                      <h1 className="text-2xl font-bold text-text-main">Bienvenido a SafeLink{user?.fullName ? `, ${user.fullName.split(' ')[0]}` : ''}</h1>
-                      <p className="text-xs text-text-muted">Tu espacio personal para verificar enlaces, mensajes y protegerte de estafas en Costa Rica</p>
-                    </div>
-                    <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-bg-elevated border border-primary/30 text-lavender">
-                      MODO CIUDADANO
-                    </span>
+                  <div>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-text-main">¡Bienvenida{user?.fullName ? `, ${user.fullName.split(' ')[0]}` : ''}!</h1>
+                    <p className="text-xs text-text-muted mt-1">Tu seguridad digital comienza aquí.</p>
                   </div>
 
-                  {/* Banners Visuales SafeLink (uno a cada lado) */}
-                  <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-6">
-                    <div className="w-full sm:w-[44%] rounded-2xl overflow-hidden border border-border-card shadow-sm bg-bg-card">
-                      <img
-                        src="/hero-safelink.jpg"
-                        alt="SafeLink - Pregunta, Verifica, Evita Estafas"
-                        className="w-full h-auto object-contain block"
-                      />
+                  {/* Hero Banner Morado Profundo */}
+                  <div className="rounded-2xl bg-[#4C1D75] text-white p-6 sm:p-8 flex items-center justify-between gap-6 shadow-md">
+                    <div className="space-y-3 max-w-xl">
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-purple-200 block">
+                        PREVENIR · EDUCAR · PROTEGER
+                      </span>
+                      <h2 className="text-2xl sm:text-3xl font-bold leading-tight">Navega con confianza</h2>
+                      <p className="text-xs sm:text-sm text-purple-100">
+                        Verifica antes de hacer clic o compartir tus datos.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('08 Centro de análisis')}
+                        className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#DB2777] hover:bg-[#BE185D] text-white text-xs font-bold transition shadow-md"
+                      >
+                        <span>Realizar análisis</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
                     </div>
-                    <div className="w-full sm:w-[44%] rounded-2xl overflow-hidden border border-border-card shadow-sm bg-bg-card">
-                      <img
-                        src="/hero-prevencion.jpg"
-                        alt="¡Cuidado! Evita estafas - Verifica la información antes de enviar dinero"
-                        className="w-full h-auto object-contain block"
-                      />
+                    <div className="hidden sm:flex w-16 h-16 rounded-2xl bg-[#DB2777] items-center justify-center shrink-0 shadow-lg">
+                      <ShieldCheck className="w-9 h-9 text-white" />
                     </div>
+                  </div>
+
+                  {/* 3 Tarjetas de Estadísticas Reales */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="bg-bg-card border border-border-card rounded-2xl p-5 flex items-center justify-between shadow-sm">
+                      <div>
+                        <span className="text-xs text-text-muted block">Análisis realizados</span>
+                        <p className="text-2xl font-bold font-mono text-text-main mt-1">{dashboardMetrics[0]?.value ?? 0}</p>
+                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-bg-elevated flex items-center justify-center text-lavender">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                    </div>
+                    <div className="bg-bg-card border border-border-card rounded-2xl p-5 flex items-center justify-between shadow-sm">
+                      <div>
+                        <span className="text-xs text-text-muted block">Alertas detectadas</span>
+                        <p className="text-2xl font-bold font-mono text-text-main mt-1">{dashboardMetrics[1]?.value ?? 0}</p>
+                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-bg-elevated flex items-center justify-center text-lavender">
+                        <AlertTriangle className="w-4 h-4" />
+                      </div>
+                    </div>
+                    <div className="bg-bg-card border border-border-card rounded-2xl p-5 flex items-center justify-between shadow-sm">
+                      <div>
+                        <span className="text-xs text-text-muted block">Lecciones completadas</span>
+                        <p className="text-2xl font-bold font-mono text-text-main mt-1">{completedLessonIds.length}</p>
+                      </div>
+                      <div className="w-9 h-9 rounded-xl bg-bg-elevated flex items-center justify-center text-lavender">
+                        <GraduationCap className="w-4 h-4" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Herramientas de seguridad (4 tarjetas) */}
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-bold text-text-main">Herramientas de seguridad</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {[
+                        { title: 'Verificar enlace', desc: 'Analiza una URL.', target: '24 LinkGuard', icon: LinkIcon },
+                        { title: 'Analizar mensaje', desc: 'WhatsApp y SMS.', target: '25 ScamGuard', icon: MessageSquare },
+                        { title: 'Verificar SINPE', desc: 'Revisa comprobantes.', target: '26 VisionGuard', icon: ImageIcon },
+                        { title: 'Asistente IA', desc: 'Resuelve tus dudas.', target: '28 SafeAssistant', icon: Bot }
+                      ].map((card) => {
+                        const CardIcon = card.icon;
+                        return (
+                          <button
+                            key={card.title}
+                            type="button"
+                            onClick={() => navigateTo(card.target)}
+                            className="text-left p-4 rounded-2xl bg-bg-card border border-border-card hover:border-primary transition space-y-3 shadow-sm group"
+                          >
+                            <div className="w-9 h-9 rounded-xl bg-bg-elevated flex items-center justify-center text-lavender group-hover:bg-primary group-hover:text-white transition">
+                              <CardIcon className="w-4 h-4" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-bold text-text-main">{card.title}</p>
+                              <p className="text-[11px] text-text-muted mt-0.5">{card.desc}</p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Consejo de seguridad del día */}
+                  <div className="rounded-2xl bg-alert/10 border border-alert/25 p-4 flex items-center gap-3.5">
+                    <div className="w-9 h-9 rounded-full bg-[#DB2777] text-white flex items-center justify-center shrink-0">
+                      <Shield className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-text-main">Consejo de seguridad del día</p>
+                      <p className="text-xs text-text-muted">Nunca compartas códigos de verificación por WhatsApp.</p>
+                    </div>
+                  </div>
+
+                  {/* Banner Principal SafeLink AI Costa Rica */}
+                  <div className="max-w-3xl mx-auto rounded-2xl overflow-hidden border border-border-card shadow-sm bg-bg-card">
+                    <img
+                      src="/banner-safelink-cr.jpg"
+                      alt="SafeLink AI - Estrategias de ciberseguridad y prevención de estafas digitales en Costa Rica"
+                      className="w-full h-auto object-contain block"
+                    />
                   </div>
 
                   {/* Acciones Rápidas Ciudadanas */}
@@ -2819,11 +2962,32 @@ export default function App() {
               )}
 
               {/* ---------------- 12 INFORMACIÓN (MySQL) ---------------- */}
-              {activeScreen === '12 Academia digital' && (
+              {activeScreen === '12 Academia digital' && (() => {
+                const totalLessons = academyModules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0);
+                const completedCount = completedLessonIds.length;
+                const progressPct = totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0;
+                return (
                 <div className="space-y-6">
-                  <div>
-                    <h1 className="text-2xl font-bold text-text-main">Información</h1>
-                    <p className="text-xs text-text-muted">Entrenamiento ciudadano, cápsulas audiovisuales y módulos educativos cargados desde MySQL</p>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h1 className="text-2xl font-bold text-text-main">Academia de Seguridad · Información</h1>
+                      <p className="text-xs text-text-muted">Aprende a detectar fraudes digitales en Costa Rica con módulos prácticos y evaluaciones breves.</p>
+                    </div>
+                    <div className="bg-bg-card border border-border-card rounded-2xl px-4 py-3 flex items-center gap-4 shadow-sm shrink-0">
+                      <div className="space-y-1 min-w-[130px]">
+                        <div className="flex items-center justify-between text-[11px] font-mono">
+                          <span className="text-text-muted">Progreso general</span>
+                          <span className="text-lavender font-bold">{progressPct}%</span>
+                        </div>
+                        <div className="h-2 rounded-full bg-bg-elevated overflow-hidden">
+                          <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${progressPct}%` }} />
+                        </div>
+                      </div>
+                      <div className="text-right border-l border-border-card pl-3">
+                        <p className="text-sm font-bold font-mono text-text-main">{completedCount} / {totalLessons}</p>
+                        <span className="text-[10px] text-text-muted">Lecciones</span>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Video Educativo Destacado */}
@@ -2887,8 +3051,178 @@ export default function App() {
                     )}
                     {academyActionMsg.text && <p role="status" className={`col-span-full text-xs font-mono ${academyActionMsg.isError ? 'text-alert' : 'text-safe'}`}>{academyActionMsg.text}</p>}
                   </div>
+
+                  {/* Insignias obtenidas */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-3 shadow-sm">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-text-main">Insignias obtenidas</h3>
+                      <span className="text-[11px] font-mono text-text-muted">
+                        {[completedCount >= 1, historyList.length >= 1, completedCount >= 2, false].filter(Boolean).length} de 4 desbloqueadas
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {[
+                        { title: 'Primer Análisis', desc: historyList.length >= 1 ? 'Desbloqueada' : 'Realiza 1 análisis', unlocked: historyList.length >= 1, color: 'bg-[#4C1D75]' },
+                        { title: 'Escudo SINPE', desc: completedCount >= 1 ? 'Desbloqueada' : 'Completa 1 lección', unlocked: completedCount >= 1, color: 'bg-[#DB2777]' },
+                        { title: 'Detector Phishing', desc: completedCount >= 2 ? 'Desbloqueada' : 'Completa 2 lecciones', unlocked: completedCount >= 2, color: 'bg-primary' },
+                        { title: 'Guardián Fiscal', desc: 'Curso Hacienda', unlocked: false, color: 'bg-bg-elevated' }
+                      ].map((badge) => (
+                        <div key={badge.title} className={`p-3.5 rounded-xl border flex items-center gap-3 ${badge.unlocked ? 'bg-bg-input border-primary/40' : 'bg-bg-input/60 border-border-card opacity-70'}`}>
+                          <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${badge.unlocked ? `${badge.color} text-white` : 'bg-bg-elevated text-text-muted'}`}>
+                            {badge.unlocked ? <ShieldCheck className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-text-main">{badge.title}</p>
+                            <p className="text-[10px] font-mono text-text-muted">{badge.desc}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              )}
+                );
+              })()}
+
+              {/* ---------------- 33 ACADEMIA DE SEGURIDAD ---------------- */}
+              {activeScreen === '33 Academia' && (() => {
+                const totalLessons = academyModules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0);
+                const completedCount = completedLessonIds.length;
+                const progressPct = totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0;
+                return (
+                <div className="space-y-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h1 className="text-2xl font-bold text-text-main">Academia de Seguridad</h1>
+                      <p className="text-xs text-text-muted">Aprende a detectar fraudes digitales en Costa Rica con módulos prácticos y evaluaciones breves.</p>
+                    </div>
+                    <div className="bg-bg-card border border-border-card rounded-2xl px-4 py-3 flex items-center gap-4 shadow-sm shrink-0">
+                      <div className="space-y-1 min-w-[130px]">
+                        <div className="flex items-center justify-between text-[11px] font-mono">
+                          <span className="text-text-muted">Progreso general</span>
+                          <span className="text-lavender font-bold">{progressPct}%</span>
+                        </div>
+                        <div className="h-2 rounded-full bg-bg-elevated overflow-hidden">
+                          <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${progressPct}%` }} />
+                        </div>
+                      </div>
+                      <div className="text-right border-l border-border-card pl-3">
+                        <p className="text-sm font-bold font-mono text-text-main">{completedCount} / {totalLessons}</p>
+                        <span className="text-[10px] text-text-muted">Lecciones</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold text-text-main">Cursos disponibles</h2>
+                    <div className="flex items-center gap-1.5 text-xs font-mono">
+                      {[
+                        { id: 'TODOS', label: `Todos (${academyModules.length})` },
+                        { id: 'EN_PROGRESO', label: 'En progreso' },
+                        { id: 'COMPLETADOS', label: 'Completados' }
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setAcademyFilter(tab.id)}
+                          className={`px-3 py-1 rounded-lg border transition ${academyFilter === tab.id ? 'bg-bg-elevated text-lavender border-primary/40 font-bold' : 'bg-bg-card text-text-muted border-border-card hover:text-text-main'}`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {academyModules
+                      .filter((mod) => {
+                        const modLessons = mod.lessons || [];
+                        const modDone = modLessons.filter((l) => completedLessonIds.includes(l.id)).length;
+                        const isDone = modLessons.length > 0 && modDone === modLessons.length;
+                        if (academyFilter === 'COMPLETADOS') return isDone;
+                        if (academyFilter === 'EN_PROGRESO') return !isDone;
+                        return true;
+                      })
+                      .map((mod, idx) => {
+                      const modLessons = mod.lessons || [];
+                      const modDone = modLessons.filter((l) => completedLessonIds.includes(l.id)).length;
+                      const modPct = modLessons.length > 0 ? Math.round((modDone / modLessons.length) * 100) : 0;
+                      const isDone = modLessons.length > 0 && modDone === modLessons.length;
+                      const CardIcon = idx === 0 ? Smartphone : idx === 1 ? ShieldCheck : Building2;
+                      return (
+                        <div key={mod.id} className="rounded-2xl bg-bg-card border border-border-card p-4 space-y-4 shadow-sm flex flex-col justify-between">
+                          <div className="h-28 rounded-xl bg-bg-elevated/70 border border-border-card flex items-center justify-center relative">
+                            <div className="w-12 h-12 rounded-2xl bg-[#4C1D75] text-white flex items-center justify-center shadow-md">
+                              <CardIcon className="w-6 h-6" />
+                            </div>
+                            {isDone && (
+                              <span className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-[#DB2777] text-white flex items-center justify-center text-xs font-bold">✓</span>
+                            )}
+                          </div>
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between text-[10px] font-mono">
+                              <span className="px-2 py-0.5 rounded-full bg-bg-elevated text-lavender font-bold">
+                                {idx === 0 ? 'Nivel básico' : idx === 1 ? 'Nivel intermedio' : 'Nivel avanzado'}
+                              </span>
+                              <span className={isDone ? 'text-safe font-bold' : 'text-text-muted'}>
+                                {isDone ? '✓ Completado' : 'En progreso'}
+                              </span>
+                            </div>
+                            <h3 className="text-sm font-bold text-text-main">{mod.title}</h3>
+                            <p className="text-xs text-text-muted leading-relaxed">{mod.description}</p>
+                          </div>
+                          <div className="space-y-3 pt-2">
+                            <div className="space-y-1">
+                              <div className="flex justify-between text-[11px] font-mono text-text-muted">
+                                <span>{modDone} de {modLessons.length} lecciones</span>
+                                <span className="text-lavender font-bold">{modPct}%</span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-bg-elevated overflow-hidden">
+                                <div className="h-full bg-primary rounded-full" style={{ width: `${modPct}%` }} />
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => navigateTo('12 Academia digital')}
+                              className={`w-full py-2 rounded-xl text-xs font-bold transition ${isDone ? 'bg-bg-elevated text-lavender border border-border-card hover:border-primary' : 'bg-[#DB2777] hover:bg-[#BE185D] text-white'}`}
+                            >
+                              {isDone ? 'Repasar evaluación' : 'Continuar curso →'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Insignias obtenidas */}
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-3 shadow-sm">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-text-main">Insignias obtenidas</h3>
+                      <span className="text-[11px] font-mono text-text-muted">
+                        {[completedCount >= 1, historyList.length >= 1, completedCount >= 2, false].filter(Boolean).length} de 4 desbloqueadas
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {[
+                        { title: 'Escudo SINPE', desc: completedCount >= 1 ? 'Desbloqueada' : 'Completa 1 lección', unlocked: completedCount >= 1, color: 'bg-[#DB2777]' },
+                        { title: 'Primer Análisis', desc: historyList.length >= 1 ? 'Desbloqueada' : 'Realiza 1 análisis', unlocked: historyList.length >= 1, color: 'bg-[#4C1D75]' },
+                        { title: 'Detector Phishing', desc: completedCount >= 2 ? 'Desbloqueada' : 'Completa 2 lecciones', unlocked: completedCount >= 2, color: 'bg-primary' },
+                        { title: 'Guardián Fiscal', desc: 'Curso Hacienda', unlocked: false, color: 'bg-bg-elevated' }
+                      ].map((badge) => (
+                        <div key={badge.title} className={`p-3.5 rounded-xl border flex items-center gap-3 ${badge.unlocked ? 'bg-bg-input border-primary/40' : 'bg-bg-input/60 border-border-card opacity-70'}`}>
+                          <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${badge.unlocked ? `${badge.color} text-white` : 'bg-bg-elevated text-text-muted'}`}>
+                            {badge.unlocked ? <ShieldCheck className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-text-main">{badge.title}</p>
+                            <p className="text-[10px] font-mono text-text-muted">{badge.desc}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                );
+              })()}
 
               {/* ---------------- 17 PERFIL (RF-19) ---------------- */}
               {activeScreen === '17 Perfil' && (
@@ -3445,6 +3779,61 @@ export default function App() {
                 </div>
               )}
 
+              {/* ---------------- 32 QUIÉNES SOMOS ---------------- */}
+              {activeScreen === '32 Quienes somos' && (
+                <div className="space-y-6 max-w-4xl mx-auto">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <h1 className="text-2xl font-bold text-text-main">Quiénes somos</h1>
+                      <p className="text-xs text-text-muted">Compromiso ciudadano con la seguridad digital en Costa Rica</p>
+                    </div>
+                    <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-bg-elevated border border-primary/30 text-lavender">
+                      SAFELINK AI · COSTA RICA
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-center bg-bg-card border border-border-card rounded-2xl p-6 shadow-sm">
+                    <div className="space-y-3">
+                      <h2 className="text-lg font-bold text-text-main">Nuestra Historia</h2>
+                      <p className="text-xs text-text-muted leading-relaxed">
+                        SafeLink AI nació en Costa Rica como una respuesta tecnológica y humana ante el aumento de estafas digitales mediante SINPE Móvil, phishing bancario, suplantación del Ministerio de Hacienda y llamadas carcelarias.
+                      </p>
+                      <p className="text-xs text-text-muted leading-relaxed">
+                        Nuestro objetivo es empoderar a la ciudadanía con herramientas preventivas claras, inteligencia artificial responsable y cumplimiento estricto de la Ley N.° 8968.
+                      </p>
+                    </div>
+                    <img
+                      src="/quienes-somos-safelink.jpg"
+                      alt="SafeLink AI - Prevención de Fraudes Digitales en Costa Rica"
+                      className="w-full h-auto rounded-xl border border-border-card object-contain"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-2 shadow-sm">
+                      <h3 className="text-sm font-bold text-lavender">Misión</h3>
+                      <p className="text-xs text-text-muted leading-relaxed">Prevenir fraudes digitales en Costa Rica mediante verificación accesible, educación continua y análisis preventivo.</p>
+                    </div>
+                    <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-2 shadow-sm">
+                      <h3 className="text-sm font-bold text-lavender">Visión</h3>
+                      <p className="text-xs text-text-muted leading-relaxed">Ser la plataforma referente de ciberdefensa ciudadana y confianza digital en Centroamérica.</p>
+                    </div>
+                    <div className="bg-bg-card border border-border-card rounded-2xl p-5 space-y-2 shadow-sm">
+                      <h3 className="text-sm font-bold text-lavender">Valores</h3>
+                      <p className="text-xs text-text-muted leading-relaxed">Transparencia, privacidad (Ley 8968), empatía sin culpar a la víctima y rigor técnico.</p>
+                    </div>
+                  </div>
+
+                  <div className="bg-bg-card border border-border-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+                    <div>
+                      <span className="text-text-muted block">Contacto institucional verificado:</span>
+                      <span className="text-lavender font-bold">info@safelink.cr · soporte@safelink.cr</span>
+                    </div>
+                    <span className="text-text-muted">San José, Costa Rica</span>
+                  </div>
+                </div>
+              )}
+
             </main>
 
             {/* BARRA DE NAVEGACIÓN INFERIOR MÓVIL (Solo cuando hay sesión iniciada) */}
@@ -3498,6 +3887,53 @@ export default function App() {
           </div>
         </div>
       </div>
+      {/* ASISTENTE FLOTANTE SAFEASSISTANT (Esquina inferior derecha) */}
+      {user && !isAuthScreen && (
+        <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2">
+          {floatingChatOpen && (
+            <div className="w-80 sm:w-96 bg-bg-card border border-primary/40 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[460px]">
+              <div className="p-3 bg-primary text-white flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Bot className="w-4 h-4" />
+                  <span className="text-xs font-bold">SafeAssistant 24/7</span>
+                </div>
+                <button type="button" onClick={() => setFloatingChatOpen(false)} className="hover:opacity-80" aria-label="Cerrar asistente">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 p-3 space-y-2 overflow-y-auto text-xs bg-bg-main">
+                {chatMessages.slice(-4).map((m, idx) => (
+                  <div key={idx} className={`p-2.5 rounded-xl ${m.sender === 'user' ? 'bg-primary text-white ml-6' : 'bg-bg-card border border-border-card text-text-main mr-6'}`}>
+                    {m.text}
+                  </div>
+                ))}
+                {chatLoading && <p className="text-[11px] font-mono text-lavender">Consultando a SafeAssistant...</p>}
+              </div>
+              <form onSubmit={handleSendChat} className="p-2 border-t border-border-card bg-bg-card flex gap-1.5">
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="Consulta rápida..."
+                  className="flex-1 bg-bg-input border border-border-card rounded-lg px-2.5 py-1.5 text-xs text-text-main focus:outline-none focus:border-primary"
+                />
+                <button type="submit" disabled={chatLoading} className="px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-bold">
+                  Enviar
+                </button>
+              </form>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setFloatingChatOpen((v) => !v)}
+            className="w-12 h-12 rounded-full bg-primary hover:opacity-90 text-white shadow-xl flex items-center justify-center transition"
+            title="Abrir SafeAssistant"
+            aria-label="Abrir SafeAssistant"
+          >
+            <Bot className="w-6 h-6" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

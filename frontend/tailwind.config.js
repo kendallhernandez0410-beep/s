@@ -21,7 +21,8 @@ export default {
         'border-card': 'var(--border-card)'
       },
       fontFamily: {
-        sans: ['Lato', 'sans-serif'],
+        sans: ['Inter', 'sans-serif'],
+        heading: ['Poppins', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'monospace']
       }
     },

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Lato:ital,wght@0,300;0,400;0,700;0,900;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700&family=Poppins:wght@600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -18,27 +18,31 @@
   --alert: #FF9DAB;
 }
 
-/* Modo Claro: Conserva la identidad visual púrpura con fondos limpios */
+/* Modo Claro: Identidad visual SaaS SafeLink AI */
 .light {
-  --bg-main: #F8F5FF;
+  --bg-main: #F6F3FC;
   --bg-card: #FFFFFF;
-  --bg-elevated: #F1E8FD;
+  --bg-elevated: #E9D5FF;
   --bg-input: #FAFAFA;
   --border-card: #E4D4F7;
   --primary: #9333EA;
-  --lavender: #7E22CE;
+  --lavender: #4C1D75;
   --text-main: #181126;
   --text-muted: #6B7280;
   --safe: #059669;
-  --alert: #DC2626;
+  --alert: #DB2777;
 }
 
 body {
   background-color: var(--bg-main);
   color: var(--text-main);
-  font-family: 'Lato', sans-serif;
+  font-family: 'Inter', sans-serif;
   overflow-x: hidden;
   transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Poppins', sans-serif;
 }
 
 /* Scrollbar personalizado */
